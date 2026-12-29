@@ -5,6 +5,7 @@ VERSION=0.0.25
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64) NAME=macos-arm64.tar.gz SHA=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566 ;;
   Linux/x86_64) NAME=linux-x86_64.tar.gz SHA=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84 ;;
+  Linux/aarch64) NAME=linux-arm64.tar.gz SHA=68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249 ;;
   MINGW*/x86_64) NAME=windows-x86_64.zip SHA=5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914 ;;
   *) echo "unsupported system: $(uname -sm)" >&2; exit 1 ;;
 esac

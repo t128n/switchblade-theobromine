@@ -1,0 +1,2 @@
+publish: pkg:git/github.com/t128n/rel@0.3.0#recipes/github.sh
+pr: pkg:git/github.com/t128n/rel@0.3.0#recipes/github-pr.sh

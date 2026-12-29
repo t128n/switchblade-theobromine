@@ -10,31 +10,40 @@ You can keep the screen on, or let the screen rest while the system keeps runnin
 | **Allow Sleep** | Turns it off |
 | **Toggle Screen Rest While Awake** | Switches between "screen stays on" (default) and "screen can rest". The choice is saved, and applies at once if Keep Awake is on |
 | **Keep Awake Status** | Shows what is active and the time left |
+| **Set Up Theobromine** | Opens the [install steps](#install) for the helper program |
 
 Switchblade for macOS and Windows has its own **Keep Awake** command. It always keeps the screen on, has no time
 limit, and stops when Switchblade quits. The two work independently: turning one off does not turn off the other.
 
 ## Install
 
-You need [Blood](https://blood-lang.org/) 0.0.25. `switchblade ext install` copies only the manifest, so build the
-helper program into a folder that Switchblade searches.
+1. Install the extension:
 
-macOS and Linux:
+   ```sh
+   switchblade ext install github:t128n/switchblade-theobromine
+   ```
 
-```sh
-mkdir -p ~/.local/bin
-blood build --release -o ~/.local/bin/switchblade-theobromine
-switchblade ext install .
-```
+2. Install its helper program. `switchblade ext install` cannot install programs, so this is a separate step.
 
-Windows, where the folder must be on `PATH`:
+   macOS (Apple silicon) and Linux:
 
-```powershell
-blood build --release -o "$HOME\bin\switchblade-theobromine.exe"
-switchblade ext install .
-```
+   ```sh
+   curl -fsSL https://github.com/t128n/switchblade-theobromine/releases/latest/download/install.sh | sh
+   ```
 
-To remove it, run **Allow Sleep**, then `switchblade ext remove switchblade-theobromine`, and delete the program.
+   Windows, in PowerShell. Restart Switchblade afterwards:
+
+   ```powershell
+   irm https://github.com/t128n/switchblade-theobromine/releases/latest/download/install.ps1 | iex
+   ```
+
+If a command says "Command not found: switchblade-theobromine", the helper is missing: do step 2.
+
+The installer checks the download against the release's checksums. It writes one file, to `~/.local/bin` on macOS and
+Linux, or to `%LOCALAPPDATA%\Programs\switchblade-theobromine` on Windows, which it adds to your `Path`.
+
+To update, repeat both steps. To remove it, run **Allow Sleep**, then
+`switchblade ext remove switchblade-theobromine`, and delete the program.
 
 ## How it works
 
@@ -55,7 +64,23 @@ Limits:
 
 ## Develop
 
+You need [Blood](https://blood-lang.org/) 0.0.25. To build and install from a checkout on macOS or Linux:
+
 ```sh
 blood check && blood test && blood lint
-switchblade ext validate .
+mkdir -p ~/.local/bin
+blood build --release -o ~/.local/bin/switchblade-theobromine
+switchblade ext install .
 ```
+
+CI runs `ci/smoke.sh` on macOS, Linux and Windows. It asks the operating system whether Keep Awake is active.
+
+### Release
+
+[rel](https://github.com/t128n/rel) manages releases. Add a note with each change that users notice:
+
+```sh
+rel add "Fix the time left after a sleep"    # -f for a feature, -b for a breaking change
+```
+
+On `main`, CI keeps a release pull request open. Merge it to publish.

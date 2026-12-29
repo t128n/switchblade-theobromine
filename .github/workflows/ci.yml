@@ -1,17 +1,13 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
+  # The release workflow runs this on main, and publishes the helpers that it tested.
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:
@@ -25,9 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2025]
+        include:
+          - { os: macos-15, cpu: generic }
+          - { os: ubuntu-24.04, cpu: generic }
+          - { os: ubuntu-24.04-arm, cpu: generic }
+          - { os: windows-2025, cpu: x86-64 }
     env:
-      PROGRAM: dist/switchblade-theobromine${{ startsWith(matrix.os, 'windows') && '.exe' || '' }}
+      BLOOD_CPU: ${{ matrix.cpu }}
     steps:
       - name: Keep LF line endings
         run: git config --global core.autocrlf false
@@ -39,7 +39,13 @@ jobs:
       - run: blood check
       - run: blood test
       - run: blood lint
-      - run: mkdir -p dist && blood build --release -o "$PROGRAM"
+      - name: Build
+        run: |
+          asset="$(sh ci/asset-name.sh)"
+          echo "PROGRAM=dist/$asset" >> "$GITHUB_ENV"
+          mkdir -p dist && blood build --release -o "dist/$asset"
+      - name: Test the installer
+        run: bash ci/test-installer.sh "$PROGRAM"
 
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
@@ -58,5 +64,12 @@ jobs:
         shell: pwsh
         run: ./ci/windows-job.ps1 -Program (Resolve-Path $env:PROGRAM)
       - name: Smoke test (Windows)
-        if: runner.os == 'Windows' && !cancelled()
+        if: runner.os == 'Windows'
         run: bash ci/smoke.sh "$PWD/$PROGRAM"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: helper-${{ matrix.os }}
+          path: ${{ env.PROGRAM }}
+          if-no-files-found: error
+          retention-days: 7

@@ -2,7 +2,8 @@ schema = 1
 slug = "switchblade-theobromine"
 title = "Theobromine"
 description = "Keep your computer awake"
-version = "0.1.0"
+version = "0.0.0"
+homepage = "https://github.com/t128n/switchblade-theobromine"
 icon = "eye"
 tint = "amber"
 
@@ -49,3 +50,12 @@ title = "Keep Awake Status"
 icon = "clock"
 keywords = ["caffeine", "caffeinate", "awake", "sleep"]
 argv = ["switchblade-theobromine", "status"]
+
+# `switchblade ext install` cannot install programs, so this opens the instructions for the helper.
+[[commands]]
+name = "set-up"
+title = "Set Up Theobromine"
+description = "Install the helper program, if a command is not found"
+icon = "globe"
+keywords = ["install", "awake", "helper"]
+url = "https://github.com/t128n/switchblade-theobromine#install"
