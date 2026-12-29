@@ -38,6 +38,7 @@ jobs:
         run: |
           asset="$(sh ci/asset-name.sh)"
           echo "PROGRAM=dist/$asset" >> "$GITHUB_ENV"
+          blood pkg fetch
           mkdir -p dist && blood build --release -o "dist/$asset"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # https://github.com/actions/upload-artifact/releases/tag/v4.6.2
         with:

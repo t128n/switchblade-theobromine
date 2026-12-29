@@ -85,6 +85,7 @@ installs. Once per checkout:
 ```sh
 mise install
 mise exec -- hk install --mise
+blood pkg fetch
 ```
 
 To build and install from a checkout on macOS or Linux:
