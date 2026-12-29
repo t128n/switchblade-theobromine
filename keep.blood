@@ -92,7 +92,8 @@ priv fn win_keep(screen: Screen) -> Result<Keeper, str> needs { WinPower } {
     if WinPower.set_execution_state(flags) != 0 { .Ok(Keeper.process_wide()) } else { .Err("Windows refused the request to stay awake") }
 }
 
-priv fn linux_bus() -> Option<std.os.Fd> needs { std.sys.Env, std.sys.Net, std.sys.Unix } {
+/// The user's desktop session, on Linux.
+pub fn session_bus() -> Option<std.os.Fd> needs { std.sys.Env, std.sys.Net, std.sys.Unix } {
     let named = socket_path(std.sys.Env.var("DBUS_SESSION_BUS_ADDRESS") ?? "")
     let path = named ?? "${std.sys.Env.var("XDG_RUNTIME_DIR") ?? return .None}/bus"
     try { .Some(connect_bus(path)?) } catch {
@@ -143,7 +144,7 @@ priv fn bus_unblocked(bus: Option<std.os.Fd>) -> bool needs { std.sys.Net } {
 priv fn linux_keep(screen: Screen) -> Result<Keeper, str>
     needs { std.sys.Env, std.sys.Net, std.sys.Unix, std.sys.Process }
 {
-    let keeper = Keeper { bus: linux_bus(), inhibitor: linux_inhibitor(screen) }
+    let keeper = Keeper { bus: session_bus(), inhibitor: linux_inhibitor(screen) }
     let problem = if keeper.inhibitor is .None {
         "systemd-logind refused the request to stay awake"
     } else if screen == .On && !linux_screen(keeper.bus) {

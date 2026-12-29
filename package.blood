@@ -5,6 +5,7 @@ Package {
     entry: "theobromine.main"
     ffi: Ffi {
         symbols: [
+            "theobromine_*",
             "CFStringCreateWithCString",
             "IOPMAssertionCreateWithName",
             "SetThreadExecutionState",
@@ -21,7 +22,15 @@ Package {
             "DeleteProcThreadAttributeList",
             "CreateProcessW",
         ]
-        macos: Link { frameworks: ["CoreFoundation", "IOKit"] }
-        windows: Link { libs: ["kernel32", "user32"] }
+        macos: Link {
+            c_sources: ["ui/ui_mac.m"]
+            c_flags: ["-std=c23", "-fobjc-arc", "-O2", "-Wall", "-Wextra", "-Werror"]
+            frameworks: ["Cocoa", "CoreFoundation", "IOKit"]
+        }
+        windows: Link {
+            c_sources: ["ui/ui_win.c"]
+            c_flags: ["-std=c23", "-O2", "-Wall", "-Wextra", "-Werror"]
+            libs: ["kernel32", "user32", "shell32", "gdi32", "dwmapi"]
+        }
     }
 }

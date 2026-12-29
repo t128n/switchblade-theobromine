@@ -38,7 +38,7 @@ test "random bytes never trap the decoder" (seed: u64, mut t: std.Tape) {
 }
 
 test "a call is aligned and carries its arguments" {
-    let b = encode_call(2, Call { destination: "a.b", path: "/a", interface: "a.b", member: "Go", args: ["hi"] })
+    let b = encode_call(2, Call { destination: "a.b", path: "/a", interface: "a.b", member: "Go", args: [.Text { value: "hi" }] })
     let h = decode_header(b)? ?? fail std.Malformed { at: 0 }
     assert h.kind == 1
     assert h.size == b.len()
@@ -50,4 +50,15 @@ test "the socket path is read from the bus address" {
     assert socket_path("tcp:host=x;unix:guid=1,path=/tmp/b") == .Some("/tmp/b")
     assert socket_path("unix:abstract=/tmp/b") == .None
     assert socket_path("") == .None
+}
+
+test "a dictionary entry is 8-aligned and its length leaves out the padding before it" {
+    let b = encode_call(2, Call {
+        destination: "a.b", path: "/a", interface: "a.b", member: "Go",
+        args: [.U32 { value: 7 }, .NoTexts, .Hint { key: "k", value: "v" }, .I32 { value: 5 }],
+    })
+    let h = decode_header(b)? ?? fail std.Malformed { at: 0 }
+    assert h.size == b.len()
+    let body = b"\x07\x00\x00\x00\x00\x00\x00\x00\x12\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00k\x00\x01s\x00\x00\x00\x00\x01\x00\x00\x00v\x00\x00\x00\x05\x00\x00\x00"
+    assert b.view_range(b.len() - body.len(), b.len()) == body
 }

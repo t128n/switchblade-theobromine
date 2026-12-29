@@ -117,9 +117,28 @@ pub fn duration_text(seconds: i64) -> str {
     if hours == 0 { "${rest}m" } else if rest == 0 { "${hours}h" } else { "${hours}h ${rest}m" }
 }
 
-pub fn awake_text(screen: Screen, until: Option<i64>, now: i64) -> str {
-    match until {
-        .Some(at) => "Awake for ${duration_text(at - now)} · ${screen.phrase()}",
-        .None => "Awake until turned off · ${screen.phrase()}",
+/// A message for the user, on the screen and in the terminal.
+@derive(Eq)
+pub struct Notice {
+    pub title: str
+    pub detail: str
+    pub awake: bool
+}
+
+pub fn Notice.line(n: Notice) -> str { "${n.title} · ${n.detail}" }
+
+pub fn on_notice(screen: Screen, until: Option<i64>, now: i64) -> Notice {
+    let time = match until {
+        .Some(at) => "For ${duration_text(at - now)}",
+        .None => "Until you turn it off",
     }
+    Notice { title: "Keep Awake is on", detail: "$time · ${screen.phrase()}", awake: true }
+}
+
+pub fn off_notice(detail: str) -> Notice {
+    Notice { title: "Keep Awake is off", detail: detail.clone(), awake: false }
+}
+
+pub fn ended_notice(why: str) -> Notice {
+    Notice { title: "Keep Awake has ended", detail: "$why. Your computer can sleep again", awake: false }
 }

@@ -12,6 +12,10 @@ You can keep the screen on, or let the screen rest while the system keeps runnin
 | **Keep Awake Status** | Shows what is active and the time left |
 | **Set Up Theobromine** | Opens the [install steps](#install) for the helper program |
 
+Every change shows a large message on the screen, also when the time runs out. While Keep Awake is on, a cup sits in the
+menu bar (macOS, with the time left) or in the notification area (Windows). Its menu can turn Keep Awake off, or let the
+screen rest. On Linux, changes show as desktop notifications, and there is no icon.
+
 Switchblade for macOS and Windows has its own **Keep Awake** command. It always keeps the screen on, has no time
 limit, and stops when Switchblade quits. The two work independently: turning one off does not turn off the other.
 

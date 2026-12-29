@@ -40,5 +40,5 @@ $control = [int](($out | Select-String '^control=(\d+)').Matches[0].Groups[1].Va
 if (Get-Process -Id $control -ErrorAction SilentlyContinue) { throw 'the control child survived, so this test proves nothing' }
 $status = & $Program status
 $status
-if ($status -notlike 'Awake for*') { throw 'Keep Awake died with the job' }
+if ($status -notlike 'Keep Awake is on*') { throw 'Keep Awake died with the job' }
 & $Program off

@@ -49,3 +49,8 @@ test "the screen stays on until the user chooses rest" {
         assert saved_screen(f) == .On
     }
 }
+
+test "a notice says how long and what the screen does" {
+    assert on_notice(.On, .Some(5400), 0).line() == "Keep Awake is on · For 1h 30m · screen stays on"
+    assert on_notice(.Rest, .None, 0).line() == "Keep Awake is on · Until you turn it off · screen can rest"
+}

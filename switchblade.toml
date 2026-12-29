@@ -7,6 +7,7 @@ homepage = "https://github.com/t128n/switchblade-theobromine"
 icon = "eye"
 tint = "amber"
 
+# Commands run in "silent" mode: Switchblade closes, and the helper shows the result on the screen.
 [capabilities]
 exec = true
 
@@ -15,6 +16,7 @@ name = "toggle"
 title = "Toggle Keep Awake"
 icon = "eye"
 keywords = ["caffeine", "caffeinate", "awake", "sleep", "theobromine"]
+mode = "silent"
 argv = ["switchblade-theobromine", "toggle"]
 
 [[commands]]
@@ -22,6 +24,7 @@ name = "on"
 title = "Keep Awake For…"
 icon = "timer"
 keywords = ["caffeine", "caffeinate", "awake", "sleep", "duration"]
+mode = "silent"
 argv = ["switchblade-theobromine", "on", "{duration}"]
 
 [[commands.arguments]]
@@ -34,6 +37,7 @@ name = "off"
 title = "Allow Sleep"
 icon = "pause.fill"
 keywords = ["caffeine", "caffeinate", "awake", "stop"]
+mode = "silent"
 argv = ["switchblade-theobromine", "off"]
 
 [[commands]]
@@ -42,6 +46,7 @@ title = "Toggle Screen Rest While Awake"
 description = "Let the screen turn off but keep the system running"
 icon = "macwindow"
 keywords = ["caffeine", "display", "screen", "awake", "sleep"]
+mode = "silent"
 argv = ["switchblade-theobromine", "screen", "toggle"]
 
 [[commands]]
@@ -49,6 +54,7 @@ name = "status"
 title = "Keep Awake Status"
 icon = "clock"
 keywords = ["caffeine", "caffeinate", "awake", "sleep"]
+mode = "silent"
 argv = ["switchblade-theobromine", "status"]
 
 # `switchblade ext install` cannot install programs, so this opens the instructions for the helper.

@@ -1,5 +1,6 @@
-/// The part of the D-Bus wire protocol needed to hold a screen inhibitor: one connection,
-/// two method calls. The desktop drops the inhibitor when the connection closes.
+/// The part of the D-Bus wire protocol needed to hold a screen inhibitor and to show a
+/// notification: one connection, a few method calls. The desktop drops the inhibitor when the
+/// connection closes.
 namespace theobromine
 
 priv const CALL: u8 = 1
@@ -7,13 +8,23 @@ priv const REPLY: u8 = 2
 priv const FAILURE: u8 = 3
 priv const MAX_MESSAGE: u64 = 1_048_576
 
+pub enum Arg {
+    Text { value: str }
+    U32 { value: u32 }
+    /// Not negative.
+    I32 { value: i32 }
+    /// An empty array of strings.
+    NoTexts
+    /// A dictionary with one string value.
+    Hint { key: str, value: str }
+}
+
 pub struct Call {
     pub destination: str
     pub path: str
     pub interface: str
     pub member: str
-    /// String arguments. Every call here takes only strings.
-    pub args: Vec<str> = []
+    pub args: Vec<Arg> = []
 }
 
 @derive(Copy, Eq)
@@ -48,12 +59,48 @@ priv fn push_field(mut out: std.bytes.Bytes, code: u8, signature: str, value: st
     if signature == "g" { push_signature(mut out, value) } else { push_text(mut out, value) }
 }
 
+/// Appends `arg` and returns its type signature.
+priv fn push_arg(mut out: std.bytes.Bytes, arg: Arg) -> str {
+    match arg {
+        .Text { value } => {
+            push_text(mut out, value)
+            "s"
+        }
+        .U32 { value } => {
+            align(mut out, 4)
+            out.push_u32_le(value)
+            "u"
+        }
+        .I32 { value } => {
+            align(mut out, 4)
+            out.push_u32_le(value.to_u32())
+            "i"
+        }
+        .NoTexts => {
+            align(mut out, 4)
+            out.push_u32_le(0)
+            "as"
+        }
+        .Hint { key, value } => {
+            // Entries are 8-aligned, so this one can be built apart.
+            let entry = std.bytes.Bytes.new()
+            push_text(mut entry, key)
+            push_signature(mut entry, "s")
+            push_text(mut entry, value)
+            align(mut out, 4)
+            out.push_u32_le(entry.len().to_u32())
+            align(mut out, 8)
+            out.push_bytes(entry)
+            "a{sv}"
+        }
+    }
+}
+
 pub fn encode_call(serial: u32, call: Call) -> std.bytes.Bytes {
     let body = std.bytes.Bytes.new()
     let signature: str = ""
     for arg in call.args {
-        push_text(mut body, arg)
-        signature.push("s")
+        signature.push(push_arg(mut body, arg))
     }
     // The field array starts at offset 16, which is already 8-aligned, so it can be built apart.
     let fields = std.bytes.Bytes.new()
@@ -196,6 +243,27 @@ pub fn inhibit_screen(fd: std.os.Fd) -> bool needs { std.sys.Net } fails { std.s
         path: "/org/freedesktop/ScreenSaver",
         interface: "org.freedesktop.ScreenSaver",
         member: "Inhibit",
-        args: ["switchblade-theobromine", "Keep Awake is on"],
+        args: [.Text { value: "switchblade-theobromine" }, .Text { value: "Keep Awake is on" }],
+    })?
+}
+
+/// Shows `n` as a desktop notification.
+pub fn notify(fd: std.os.Fd, n: Notice) -> bool needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    request(fd, 2, Call {
+        destination: "org.freedesktop.Notifications",
+        path: "/org/freedesktop/Notifications",
+        interface: "org.freedesktop.Notifications",
+        member: "Notify",
+        args: [
+            .Text { value: "Keep Awake" },
+            .U32 { value: 0 },
+            .Text { value: if n.awake { "caffeine-cup-full" } else { "caffeine-cup-empty" } },
+            .Text { value: n.title.clone() },
+            .Text { value: n.detail.clone() },
+            .NoTexts,
+            // Desktops that know this hint replace the last message instead of stacking a new one.
+            .Hint { key: "x-canonical-private-synchronous", value: "switchblade-theobromine" },
+            .I32 { value: 4000 },
+        ],
     })?
 }
