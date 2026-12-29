@@ -1,0 +1,244 @@
+/// `switchblade-theobromine`: the commands behind the Switchblade extension.
+namespace theobromine
+
+priv const USAGE: str = """
+Usage: switchblade-theobromine COMMAND
+
+  toggle                    turn Keep Awake on or off
+  on [DURATION]             stay awake, for example for 45m or "1h 30m"
+  off                       allow sleep again
+  screen [on|rest|toggle]   keep the screen on, or let it rest while the system runs
+  status                    show what is active
+"""
+/// How often the holder rereads the wall clock, which moves on while a laptop lid is closed.
+priv const TICK_S: i64 = 30
+priv const START_TRIES: u64 = 100
+priv const SIGTERM: i32 = 15
+
+/// A message for the user, and the reason the command failed.
+@derive(Eq, Show)
+pub struct Problem { text: str }
+
+/// Files in the per-user state directory.
+pub struct Files {
+    /// Held by the running holder. The kernel lets go of it if the holder dies.
+    pub session: str
+    /// The holder's last [[Report]].
+    pub report: str
+    /// Whether the screen may rest.
+    pub screen: str
+    /// Held while a command runs, so two quick key presses take turns.
+    pub command: str
+}
+
+@derive(Copy)
+pub struct Running {
+    pub pid: u64
+    pub screen: Screen
+    pub until: Option<i64>
+}
+
+priv fn state_dir() -> str needs { std.sys.Env } fails { Problem } {
+    let name: str = "switchblade-theobromine"
+    if std.os.target() == .Windows {
+        if std.sys.Env.var_non_empty("LOCALAPPDATA") is .Some(dir) { return "$dir\\$name" }
+        fail Problem { text: "LOCALAPPDATA is not set" }
+    }
+    if std.os.target() == .Linux {
+        if std.sys.Env.var_non_empty("XDG_STATE_HOME") is .Some(dir) { return "$dir/$name" }
+    }
+    let home = std.sys.Env.var_non_empty("HOME") ?? fail Problem { text: "HOME is not set" }
+    if std.os.target() == .MacOs { "$home/Library/Application Support/$name" } else { "$home/.local/state/$name" }
+}
+
+pub fn Files.within(dir: str) -> Files {
+    Files {
+        session: std.path.join(dir, "session"),
+        report: std.path.join(dir, "report"),
+        screen: std.path.join(dir, "screen"),
+        command: std.path.join(dir, "command"),
+    }
+}
+
+priv fn now_s() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000_000 }
+
+/// The saved choice. The screen stays on until the user says otherwise.
+pub fn saved_screen(f: Files) -> Screen needs { std.sys.Fs } {
+    Screen.parse((std.sys.Fs.read_text(f.screen) ?? "").trim()) ?? .On
+}
+
+priv fn read_report(f: Files) -> Option<Report> needs { std.sys.Fs } {
+    Report.parse(std.sys.Fs.read_text(f.report) ?? return .None)
+}
+
+/// The live session. A report whose holder has gone is stale and counts as nothing.
+pub fn running(f: Files) -> Option<Running> needs { std.sys.Fs } fails { std.sys.IoError } {
+    match move std.sys.Fs.try_lock_path(f.session)? {
+        .Some(lock) => {
+            lock.release()
+            .None
+        }
+        .None => match read_report(f) {
+            .Some(.Running { pid, screen, until }) => .Some(Running { pid, screen, until }),
+            _ => .None,
+        },
+    }
+}
+
+priv fn stop(f: Files, r: Running) needs { std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    // The session lock is held, so this pid is the holder's and cannot have been reused. If the
+    // kill fails, waiting for the lock reports it.
+    let _ = try std.sys.Process.kill(r.pid, SIGTERM)
+    let lock = std.sys.Fs.lock_path_within(f.session, std.time.seconds(3))?
+    lock.release()
+}
+
+priv fn start(f: Files, screen: Screen, until: Option<i64>)
+    needs { WinLaunch, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError, Problem }
+{
+    if running(f)? is .Some(old) { stop(f, old)? }
+    // An old report would look like the new holder's answer.
+    try { std.sys.Fs.remove(f.report)? } catch {
+        std.sys.IoError { kind, path } => if kind != .NotFound { fail std.sys.IoError { kind, path } },
+    }
+    launch(["hold", screen.text(), deadline_text(until)])?
+    for _ in 0..START_TRIES {
+        match read_report(f) {
+            .Some(.Running { .. }) => return,
+            .Some(.Failed { reason }) => fail Problem { text: reason.clone() },
+            .None => std.sys.Clock.sleep(std.time.millis(50)),
+        }
+    }
+    fail Problem { text: "Keep Awake did not start" }
+}
+
+/// The background process: takes the session lock, stays awake, and leaves at the deadline.
+priv fn hold(f: Files, screen: Screen, until: Option<i64>)
+    needs { MacPower, WinPower, std.sys.Host } fails { std.sys.IoError }
+{
+    let lock = std.sys.Fs.lock_path_within(f.session, std.time.seconds(3))?
+    defer lock.release()
+    let keeper = match move keep(screen) {
+        .Ok(k) => move k,
+        .Err(reason) => {
+            std.sys.Fs.write_atomic(f.report, Report.Failed { reason }.text())?
+            return
+        }
+    }
+    let report = Report.Running { pid: std.sys.Process.pid().to_u64(), screen, until }
+    if (try std.sys.Fs.write_atomic(f.report, report.text())) is .Err(e) {
+        keeper.release()
+        fail e
+    }
+    loop (k: Keeper = move keeper) {
+        let left = match until {
+            .Some(at) => at - now_s(),
+            .None => TICK_S,
+        }
+        if left <= 0 {
+            k.release()
+            break
+        }
+        std.sys.Clock.sleep(std.time.seconds(std.num.min(left, TICK_S)))
+        let .Some(next) = k.renew() else { break }
+        continue(move next)
+    }
+}
+
+priv fn turn_on(f: Files, until: Option<i64>) -> str
+    needs { WinLaunch, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError, Problem }
+{
+    let screen = saved_screen(f)
+    start(f, screen, until)?
+    awake_text(screen, until, now_s())
+}
+
+priv fn turn_off(f: Files) -> str
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError }
+{
+    let .Some(r) = running(f)? else { return "Keep Awake is already off" }
+    stop(f, r)?
+    "Sleep is allowed again"
+}
+
+priv fn set_screen(f: Files, choice: str) -> str
+    needs { WinLaunch, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError, Problem }
+{
+    let screen = if choice == "toggle" {
+        saved_screen(f).flipped()
+    } else {
+        Screen.parse(choice) ?? fail Problem { text: "Use on, rest or toggle, not '$choice'" }
+    }
+    // Restart first: if the desktop refuses the new mode, the saved choice stays as it was.
+    if running(f)? is .Some(r) {
+        start(f, screen, r.until)?
+        std.sys.Fs.write_atomic(f.screen, screen.text())?
+        return awake_text(screen, r.until, now_s())
+    }
+    std.sys.Fs.write_atomic(f.screen, screen.text())?
+    if screen == .On { "Keep Awake will keep the screen on" } else { "Keep Awake will let the screen rest" }
+}
+
+priv fn status(f: Files) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    match running(f)? {
+        .Some(r) => awake_text(r.screen, r.until, now_s()),
+        .None => "Keep Awake is off (set to: ${saved_screen(f).phrase()})",
+    }
+}
+
+priv fn on_until(text: str) -> Option<i64> needs { std.sys.Clock } fails { Problem } {
+    if text.trim().is_empty() { return .None }
+    let minutes = parse_minutes(text) ?? fail Problem { text: "Use a duration such as 45m or 1h 30m, up to 30 days" }
+    .Some(now_s() + minutes.to_i64() * 60)
+}
+
+/// Runs one command and returns the line to show.
+priv fn run(f: Files, args: Vec<str>) -> str
+    needs { WinLaunch, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError, Problem }
+{
+    let verb = args[0]
+    let rest = std.text.join(args.slice(1, args.len()), " ")
+    let takes_value = verb == "on" || verb == "screen"
+    if !takes_value && !rest.is_empty() { fail Problem { text: "'$verb' takes no argument" } }
+    let lock = std.sys.Fs.lock_path_within(f.command, std.time.seconds(10))?
+    defer lock.release()
+    match verb {
+        "toggle" => if running(f)? is .Some(_) { turn_off(f)? } else { turn_on(f, .None)? },
+        "on" => turn_on(f, on_until(rest)?)?,
+        "off" => turn_off(f)?,
+        "screen" => set_screen(f, if rest.is_empty() { "toggle" } else { rest })?,
+        "status" => status(f)?,
+        _ => fail Problem { text: "Unknown command '$verb'" },
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, MacPower, WinPower, WinLaunch } {
+        try {
+            let args = std.os.args()
+            if args.is_empty() || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+                std.sys.Stdio.write_out(USAGE)?
+                return 0
+            }
+            let dir = state_dir()?
+            std.sys.Fs.make_dir_all(dir)?
+            let files = Files.within(dir)
+            if args[0] == "hold" && args.len() == 3 {
+                let screen = Screen.parse(args[1]) ?? return 2
+                hold(files, screen, parse_deadline(args[2]) ?? return 2)?
+                return 0
+            }
+            std.sys.Stdio.write_out("${run(files, args)?}\n")?
+            0
+        } catch {
+            Problem { text } => {
+                std.sys.Stdio.eprintln(text)
+                1
+            }
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("Keep Awake failed: ${std.sys.IoError { kind, path }}")
+                1
+            }
+        }
+    }
+}

@@ -1,0 +1,53 @@
+namespace theobromine
+
+/// A method return for serial 2 with a `u` cookie, as dbus-daemon lays it out.
+priv fn cookie_reply() -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(b"l\x02\x01\x01")
+    b.push_u32_le(4)
+    b.push_u32_le(9)
+    b.push_u32_le(15)
+    b.push_bytes(b"\x05\x01u\x00")
+    b.push_u32_le(2)
+    b.push_bytes(b"\x08\x01g\x00\x01u\x00\x00")
+    b.push_u32_le(77)
+    b
+}
+
+test "a reply names the call it answers" {
+    let b = cookie_reply()
+    assert decode_header(b)? == .Some(Header { kind: 2, reply_to: 2, size: 36 })
+}
+
+test "a header split across reads is not decoded early" {
+    let b = cookie_reply()
+    for n in 0..32 { assert decode_header(b.view_range(0, n))? == .None }
+}
+
+test "an oversized message is refused" {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(b"l\x02\x01\x01\xff\xff\xff\x7f\x01\x00\x00\x00\x00\x00\x00\x00")
+    assert (try decode_header(b)).is_err()
+}
+
+test "random bytes never trap the decoder" (seed: u64, mut t: std.Tape) {
+    let b: Vec<u8> = b"l\x02\x01\x01\x00\x00\x00\x00\x01\x00\x00\x00\x30\x00\x00\x00"
+    for _ in 0..64 { b.push(t.pick(256).to_u8()) }
+    let _ = try decode_header(b)
+    assert true
+}
+
+test "a call is aligned and carries its arguments" {
+    let b = encode_call(2, Call { destination: "a.b", path: "/a", interface: "a.b", member: "Go", args: ["hi"] })
+    let h = decode_header(b)? ?? fail std.Malformed { at: 0 }
+    assert h.kind == 1
+    assert h.size == b.len()
+    assert b.view_range(b.len() - 7, b.len()) == b"\x02\x00\x00\x00hi\x00"
+}
+
+test "the socket path is read from the bus address" {
+    assert socket_path("unix:path=/run/user/1000/bus") == .Some("/run/user/1000/bus")
+    assert socket_path("tcp:host=x;unix:guid=1,path=/tmp/b") == .Some("/tmp/b")
+    assert socket_path("unix:abstract=/tmp/b") == .None
+    assert socket_path("") == .None
+}

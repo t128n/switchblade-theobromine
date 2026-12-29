@@ -1,0 +1,51 @@
+namespace theobromine
+
+test "durations accept minutes, hours and both" {
+    assert parse_minutes("45") == .Some(45)
+    assert parse_minutes("45m") == .Some(45)
+    assert parse_minutes("2h") == .Some(120)
+    assert parse_minutes("1h30m") == .Some(90)
+    assert parse_minutes(" 1H 30 ") == .Some(90)
+    assert parse_minutes("720h") == .Some(43_200)
+}
+
+test "durations refuse nonsense, zero and more than 30 days" {
+    for text in ["", "0", "0h 0m", "h", "-5", "5x", "1m2h", "1h2h", "30m5", "721h", "99999999999999999999999"] {
+        assert parse_minutes(text) == .None
+    }
+}
+
+test "time left rounds up to a whole minute" {
+    assert duration_text(-3) == "1m"
+    assert duration_text(60) == "1m"
+    assert duration_text(61) == "2m"
+    assert duration_text(3600) == "1h"
+    assert duration_text(5400) == "1h 30m"
+}
+
+test "reports survive a round trip" {
+    let reports: Vec<Report> = [
+        .Running { pid: 42, screen: .On, until: .None },
+        .Running { pid: 42, screen: .Rest, until: .Some(1_800_000_000) },
+        .Failed { reason: "no session bus" },
+    ]
+    for r in reports { assert Report.parse(r.text()) == .Some(r.clone()) }
+}
+
+test "damaged reports are ignored" {
+    for text in ["", "running", "running x on -", "running 4 dim -", "running 4 on soon"] {
+        assert Report.parse(text) == .None
+    }
+}
+
+test "the screen stays on until the user chooses rest" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/state")?
+        let f = Files.within("/state")
+        assert saved_screen(f) == .On
+        std.sys.Fs.write_atomic(f.screen, "rest")?
+        assert saved_screen(f) == .Rest
+        std.sys.Fs.write_atomic(f.screen, "garbage")?
+        assert saved_screen(f) == .On
+    }
+}

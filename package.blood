@@ -1,0 +1,27 @@
+/// Keeps the computer awake on macOS, Windows and Linux, for Switchblade.
+Package {
+    name: "switchblade-theobromine"
+    version: "0.1.0"
+    entry: "theobromine.main"
+    ffi: Ffi {
+        symbols: [
+            "CFStringCreateWithCString",
+            "IOPMAssertionCreateWithName",
+            "SetThreadExecutionState",
+            "GetShellWindow",
+            "GetWindowThreadProcessId",
+            "OpenProcess",
+            "CloseHandle",
+            "GetProcessHeap",
+            "HeapAlloc",
+            "HeapFree",
+            "RtlMoveMemory",
+            "InitializeProcThreadAttributeList",
+            "UpdateProcThreadAttribute",
+            "DeleteProcThreadAttributeList",
+            "CreateProcessW",
+        ]
+        macos: Link { frameworks: ["CoreFoundation", "IOKit"] }
+        windows: Link { libs: ["kernel32", "user32"] }
+    }
+}

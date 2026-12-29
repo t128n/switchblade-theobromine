@@ -1,0 +1,51 @@
+schema = 1
+slug = "switchblade-theobromine"
+title = "Theobromine"
+description = "Keep your computer awake"
+version = "0.1.0"
+icon = "eye"
+tint = "amber"
+
+[capabilities]
+exec = true
+
+[[commands]]
+name = "toggle"
+title = "Toggle Keep Awake"
+icon = "eye"
+keywords = ["caffeine", "caffeinate", "awake", "sleep", "theobromine"]
+argv = ["switchblade-theobromine", "toggle"]
+
+[[commands]]
+name = "on"
+title = "Keep Awake For…"
+icon = "timer"
+keywords = ["caffeine", "caffeinate", "awake", "sleep", "duration"]
+argv = ["switchblade-theobromine", "on", "{duration}"]
+
+[[commands.arguments]]
+name = "duration"
+placeholder = "45m, 1h 30m, or empty for no limit"
+optional = true
+
+[[commands]]
+name = "off"
+title = "Allow Sleep"
+icon = "pause.fill"
+keywords = ["caffeine", "caffeinate", "awake", "stop"]
+argv = ["switchblade-theobromine", "off"]
+
+[[commands]]
+name = "screen"
+title = "Toggle Screen Rest While Awake"
+description = "Let the screen turn off but keep the system running"
+icon = "macwindow"
+keywords = ["caffeine", "display", "screen", "awake", "sleep"]
+argv = ["switchblade-theobromine", "screen", "toggle"]
+
+[[commands]]
+name = "status"
+title = "Keep Awake Status"
+icon = "clock"
+keywords = ["caffeine", "caffeinate", "awake", "sleep"]
+argv = ["switchblade-theobromine", "status"]
