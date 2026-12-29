@@ -18,7 +18,7 @@
         if (-not $line -or (Get-FileHash $download -Algorithm SHA256).Hash -ne ($line -split ' ')[0]) {
             throw 'The download is damaged. Nothing was installed.'
         }
-        # Windows cannot replace a program while it runs. After "off", only its message can still be on the screen.
+        # Windows cannot replace a program while it runs. After "off", its last message stays for a moment.
         if (Test-Path $program) {
             & $program off | Out-Null
             Get-Process switchblade-theobromine -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 5

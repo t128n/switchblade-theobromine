@@ -1,0 +1,84 @@
+namespace theobromine
+
+test "durations accept minutes, hours and both" {
+    assert parse_minutes("45") == .Some(45)
+    assert parse_minutes("45m") == .Some(45)
+    assert parse_minutes("2h") == .Some(120)
+    assert parse_minutes("1h30m") == .Some(90)
+    assert parse_minutes(" 1H 30 ") == .Some(90)
+    assert parse_minutes("720h") == .Some(43_200)
+}
+
+test "durations refuse nonsense, zero and more than 30 days" {
+    for text in ["", "0", "0h 0m", "h", "-5", "5x", "1m2h", "1h2h", "30m5", "721h", "99999999999999999999999"] {
+        assert parse_minutes(text) == .None
+    }
+}
+
+test "time left rounds up to a whole minute" {
+    assert duration_text(-3) == "1m"
+    assert duration_text(60) == "1m"
+    assert duration_text(61) == "2m"
+    assert duration_text(3600) == "1h"
+    assert duration_text(5400) == "1h 30m"
+}
+
+test "toggle turns it on without a limit, and off from any state" {
+    let off = State { screen: .Rest }
+    let on = off.after("toggle", 100)?
+    assert on == State { awake: .Forever, screen: .Rest }
+    assert on.after("toggle", 100)? == off
+    assert off.after("on 5m", 100)?.after("toggle", 100)? == off
+}
+
+test "a new duration replaces the old one, and none means no limit" {
+    let first = State {}.after("on 5m", 100)?
+    assert first.awake == .Until { at: 400 }
+    assert first.after("on 1h 30m", 200)?.awake == .Until { at: 5600 }
+    // Switchblade passes an empty argument when the user leaves the field empty.
+    assert first.after("on ", 200)?.awake == .Forever
+}
+
+test "the screen choice keeps the deadline, and stays after sleep is allowed" {
+    let on = State {}.after("on 5m", 100)?.after("screen rest", 100)?
+    assert on == State { awake: .Until { at: 400 }, screen: .Rest }
+    assert on.after("off", 100)? == State { screen: .Rest }
+    assert on.after("screen toggle", 100)?.screen == .On
+    assert on.after("screen", 100)?.screen == .On
+}
+
+test "bad requests are refused" {
+    for request in ["", "dance", "on soon", "screen dim", "off now", "toggle 5m"] {
+        let answer: Option<State> = try State {}.after(request, 0)
+        assert answer is .None
+    }
+}
+
+test "a notice says how long and what the screen does" {
+    assert State { awake: .Until { at: 5400 } }.notice(0).line() == "Keep Awake is on · For 1h 30m · screen stays on"
+    assert State { awake: .Forever, screen: .Rest }.notice(0).line() == "Keep Awake is on · Until you turn it off · screen can rest"
+    assert State {}.notice(0).line() == "Keep Awake is off · Next time: screen stays on"
+}
+
+test "the screen stays on until the user chooses rest" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/state")?
+        let f = Files.within("/state")
+        assert saved_screen(f) == .On
+        std.sys.Fs.write_atomic(f.screen, "rest")?
+        assert saved_screen(f) == .Rest
+        std.sys.Fs.write_atomic(f.screen, "garbage")?
+        assert saved_screen(f) == .On
+    }
+}
+
+test "a request is taken once" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/state")?
+        let f = Files.within("/state")
+        assert take(f.request)? is .None
+        std.sys.Fs.write_atomic(f.request, "on 5m")?
+        assert take(f.request)? == .Some("on 5m")
+        assert take(f.request)? is .None
+    }
+}
