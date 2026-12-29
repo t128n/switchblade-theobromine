@@ -1,5 +1,5 @@
 name: theobromine
-version: 0.1.0
+version: 0.2.0
 # `switchblade ext install github:owner/repo@TAG` refuses tags that contain an @, which is rel's default.
 tag: v
 version-files: [package.blood, switchblade.toml]

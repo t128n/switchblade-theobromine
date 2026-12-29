@@ -1,6 +1,14 @@
 # theobromine
 
-<!-- rel 0.1.0 -->
+<!-- rel 0.2.0 -->
+## 0.2.0
+
+### Features
+
+- Show a large message at every change, and a cup in the menu bar or notification area while Keep Awake is on ([b672686](https://github.com/t128n/switchblade-theobromine/commit/b6726860e2903126a89a53f3bb730ff07da8bb90))
+
+[Compare with 0.1.0](https://github.com/t128n/switchblade-theobromine/compare/v0.1.0...v0.2.0)
+
 ## 0.1.0
 
 ### Features

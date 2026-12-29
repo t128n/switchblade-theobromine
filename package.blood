@@ -1,7 +1,7 @@
 /// Keeps the computer awake on macOS, Windows and Linux, for Switchblade.
 Package {
     name: "switchblade-theobromine"
-    version: "0.1.0"
+    version: "0.2.0"
     entry: "theobromine.main"
     ffi: Ffi {
         symbols: [
