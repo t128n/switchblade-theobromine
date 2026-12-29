@@ -1,6 +1,15 @@
 # theobromine
 
-<!-- rel 0.2.0 -->
+<!-- rel 0.2.1 -->
+## 0.2.1
+
+### Fixes
+
+- Apply changes at once in one background process, instead of restarting it ([#3](https://github.com/t128n/switchblade-theobromine/pull/3))
+- Keep the current session when the desktop refuses to keep the screen on ([#3](https://github.com/t128n/switchblade-theobromine/pull/3))
+
+[Compare with 0.2.0](https://github.com/t128n/switchblade-theobromine/compare/v0.2.0...v0.2.1)
+
 ## 0.2.0
 
 ### Features
