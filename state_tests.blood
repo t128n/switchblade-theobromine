@@ -15,6 +15,12 @@ test "durations refuse nonsense, zero and more than 30 days" {
     }
 }
 
+test "every duration up to the limit reads back as it is shown" {
+    for minutes in 1..=MAX_MINUTES {
+        assert parse_minutes(duration_text(minutes.to_i64() * 60)) == .Some(minutes)
+    }
+}
+
 test "time left rounds up to a whole minute" {
     assert duration_text(-3) == "1m"
     assert duration_text(60) == "1m"

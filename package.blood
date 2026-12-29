@@ -20,4 +20,5 @@ Package {
             libs: ["kernel32", "user32", "shell32", "gdi32", "dwmapi"]
         }
     }
+    test_deps: [Dep { name: "verify", source: .Blood }]
 }
