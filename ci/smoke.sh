@@ -8,7 +8,7 @@ requests() {
   case "$(uname -s)" in
     Darwin) pmset -g assertions | grep "Switchblade Theobromine" || true ;;
     Linux) systemd-inhibit --list --no-pager --no-legend | grep "Switchblade Theobromine" || true
-           [ ! -f "${SCREENSAVER_LOG:-/nonexistent}" ] || cat "$SCREENSAVER_LOG" ;;
+           grep -E '^(held|released)$' "${SCREENSAVER_LOG:-/dev/null}" || true ;;
     *) powercfg //requests | grep -B3 -i "switchblade-theobromine" || true ;;
   esac
 }
@@ -20,7 +20,7 @@ expect() { # WANT_SYSTEM WANT_SCREEN
     Darwin) grep -q PreventUserIdleSystemSleep <<<"$seen" && system=yes
             grep -q PreventUserIdleDisplaySleep <<<"$seen" && screen=yes ;;
     Linux) grep -q "sleep" <<<"$seen" && system=yes
-           [ "$(grep -E '^(held|released)$' <<<"$seen" | tail -1)" = held ] && screen=yes ;;
+           [ "$(tail -1 <<<"$seen")" = held ] && screen=yes ;;
     *) seen="$(powercfg //requests | tr -d '\r')"
        awk '/^SYSTEM:/{s=1;next} /^[A-Z]+:/{s=0} s' <<<"$seen" | grep -qi theobromine && system=yes
        awk '/^DISPLAY:/{s=1;next} /^[A-Z]+:/{s=0} s' <<<"$seen" | grep -qi theobromine && screen=yes ;;
