@@ -14,7 +14,7 @@ mkdir -p "$DEST" && cd "$DEST"
 curl -fsSL --retry 3 -o "$NAME" "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-$NAME"
 if command -v sha256sum >/dev/null; then echo "$SHA  $NAME" | sha256sum -c -; else echo "$SHA  $NAME" | shasum -a 256 -c -; fi
 if [ "${RUNNER_OS:-}" = Windows ]; then
-  unzip -q "$NAME"
+  /c/Windows/System32/tar.exe -xf "$NAME"
   cygpath -w "$DEST/bin" >> "$GITHUB_PATH"
   echo "BLOOD_STD_STORE=$(cygpath -w "$DEST/share/blood/std-store")" >> "$GITHUB_ENV"
   echo "BLOOD_CC=C:\\Program Files\\LLVM\\bin\\clang.exe" >> "$GITHUB_ENV"
