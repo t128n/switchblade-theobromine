@@ -54,14 +54,22 @@ To update, repeat both steps. To remove it, run **Allow Sleep**, then
 
 ## How it works
 
-`switchblade-theobromine on` starts a small background process that holds the operating system's own stay-awake
-request. The system drops the request when that process ends, so a crash cannot leave the computer awake.
+One small background process, the session, does everything: it holds the operating system's own stay-awake request and
+shows the message and the icon. A command passes your request to the session, starting one if needed, and prints the
+answer. The session ends when sleep is allowed again. The system drops the request when the process ends, so a crash
+cannot leave the computer awake.
+
+| Files | Contents |
+| --- | --- |
+| `state.blood` | What a request changes, and what the user reads. No side effects |
+| `main.blood` | The command and the session |
+| `host/` | What each system provides, behind `host.h`: stay awake, show a message, show an icon and wait |
 
 | System | Keeps the system awake | Keeps the screen on |
 | --- | --- | --- |
 | macOS | `PreventUserIdleSystemSleep` | `PreventUserIdleDisplaySleep` |
 | Windows | `ES_SYSTEM_REQUIRED` | `ES_DISPLAY_REQUIRED` |
-| Linux | `systemd-inhibit` (or `elogind-inhibit`) | `org.freedesktop.ScreenSaver` on the session bus |
+| Linux | logind (systemd or elogind) | `org.freedesktop.ScreenSaver` on the session bus |
 
 Limits:
 
@@ -80,7 +88,8 @@ blood build --release -o ~/.local/bin/switchblade-theobromine
 switchblade ext install .
 ```
 
-CI runs `ci/smoke.sh` on macOS, Linux and Windows. It asks the operating system whether Keep Awake is active.
+CI runs `ci/smoke.sh` and `ci/stress.sh` on macOS, Linux and Windows. The first asks the operating system whether Keep
+Awake is active. The second sends commands at difficult moments.
 
 ### Release
 

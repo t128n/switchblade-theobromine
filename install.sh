@@ -28,6 +28,8 @@ main() {
 
   chmod 755 "$tmp/$asset"
   "$tmp/$asset" help > /dev/null || { echo "The program does not run on this system. Nothing was installed." >&2; exit 1; }
+  # A running older version would not understand the new one.
+  if [ -x "$bin/switchblade-theobromine" ]; then "$bin/switchblade-theobromine" off > /dev/null 2>&1 || true; fi
   mv -f "$tmp/$asset" "$bin/switchblade-theobromine"
   echo "Installed $bin/switchblade-theobromine"
 }

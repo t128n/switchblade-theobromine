@@ -28,7 +28,6 @@ class ScreenSaver(dbus.service.Object):
                 log("released")
                 watch.cancel()
 
-        log(f"app={app} reason={reason}")
         log("held")
         watch = bus.watch_name_owner(sender, gone)
         return 7

@@ -4,31 +4,18 @@ Package {
     version: "0.2.0"
     entry: "theobromine.main"
     ffi: Ffi {
-        symbols: [
-            "theobromine_*",
-            "CFStringCreateWithCString",
-            "IOPMAssertionCreateWithName",
-            "SetThreadExecutionState",
-            "GetShellWindow",
-            "GetWindowThreadProcessId",
-            "OpenProcess",
-            "CloseHandle",
-            "GetProcessHeap",
-            "HeapAlloc",
-            "HeapFree",
-            "RtlMoveMemory",
-            "InitializeProcThreadAttributeList",
-            "UpdateProcThreadAttribute",
-            "DeleteProcThreadAttributeList",
-            "CreateProcessW",
-        ]
+        symbols: ["theobromine_*"]
         macos: Link {
-            c_sources: ["ui/ui_mac.m"]
+            c_sources: ["host/mac.m"]
             c_flags: ["-std=c23", "-fobjc-arc", "-O2", "-Wall", "-Wextra", "-Werror"]
-            frameworks: ["Cocoa", "CoreFoundation", "IOKit"]
+            frameworks: ["Cocoa"]
+        }
+        linux: Link {
+            c_sources: ["host/linux.c"]
+            c_flags: ["-std=c23", "-O2", "-Wall", "-Wextra", "-Werror"]
         }
         windows: Link {
-            c_sources: ["ui/ui_win.c"]
+            c_sources: ["host/windows.c"]
             c_flags: ["-std=c23", "-O2", "-Wall", "-Wextra", "-Werror"]
             libs: ["kernel32", "user32", "shell32", "gdi32", "dwmapi"]
         }

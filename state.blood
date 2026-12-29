@@ -1,0 +1,138 @@
+/// What Keep Awake is doing, how a request changes it, and how to tell the user.
+namespace theobromine
+
+pub const MAX_MINUTES: u64 = 43_200
+
+/// The reason a request failed, for the user.
+@derive(Eq, Show)
+pub struct Problem { pub text: str }
+
+/// What the screen may do while the system stays awake.
+@derive(Copy, Eq)
+pub enum Screen {
+    On
+    Rest
+}
+
+@derive(Copy, Eq)
+pub enum Awake {
+    No
+    Forever
+    /// Unix time in seconds.
+    Until { at: i64 }
+}
+
+@derive(Copy, Eq)
+pub struct State {
+    pub awake: Awake = .No
+    /// Stays the same while Keep Awake is off, for the next time.
+    pub screen: Screen = .On
+}
+
+/// A message for the user, on the screen and in the terminal.
+@derive(Eq)
+pub struct Notice {
+    pub title: str
+    pub detail: str
+}
+
+pub fn Screen.text(s: Screen) -> str {
+    match s {
+        .On => "on",
+        .Rest => "rest",
+    }
+}
+
+pub fn Screen.parse(text: str) -> Option<Screen> {
+    match text {
+        "on" => .Some(.On),
+        "rest" => .Some(.Rest),
+        _ => .None,
+    }
+}
+
+pub fn Notice.line(n: Notice) -> str { "${n.title} · ${n.detail}" }
+
+/// The state after a request such as `on 1h 30m`.
+pub fn State.after(s: State, request: str, now: i64) -> State fails { Problem } {
+    let words = request.trim().split(" ")
+    let verb = words[0]
+    let value = std.text.join(words.slice(1, words.len()), " ").trim()
+    if verb != "on" && verb != "screen" && !value.is_empty() { fail Problem { text: "'$verb' takes no value" } }
+    match verb {
+        "toggle" => State { awake: if s.awake == .No { .Forever } else { .No }, screen: s.screen },
+        "on" => State { awake: awake_for(value, now)?, screen: s.screen },
+        "off" => State { awake: .No, screen: s.screen },
+        "screen" => State { awake: s.awake, screen: chosen_screen(value, s.screen)? },
+        "status" => s,
+        _ => fail Problem { text: "Unknown command '$verb'" },
+    }
+}
+
+priv fn awake_for(duration: str, now: i64) -> Awake fails { Problem } {
+    if duration.is_empty() { return .Forever }
+    let minutes = parse_minutes(duration) ?? fail Problem { text: "Use a duration such as 45m or 1h 30m, up to 30 days" }
+    .Until { at: now + minutes.to_i64() * 60 }
+}
+
+priv fn chosen_screen(choice: str, before: Screen) -> Screen fails { Problem } {
+    if choice.is_empty() || choice == "toggle" { return if before == .On { .Rest } else { .On } }
+    Screen.parse(choice) ?? fail Problem { text: "Use on, rest or toggle, not '$choice'" }
+}
+
+pub fn State.notice(s: State, now: i64) -> Notice {
+    let screen = if s.screen == .On { "screen stays on" } else { "screen can rest" }
+    let time = match s.awake {
+        .No => return Notice { title: "Keep Awake is off", detail: "Next time: $screen" },
+        .Forever => "Until you turn it off",
+        .Until { .. } => "For ${s.time_left(now)}",
+    }
+    Notice { title: "Keep Awake is on", detail: "$time · $screen" }
+}
+
+/// Empty without a time limit.
+pub fn State.time_left(s: State, now: i64) -> str {
+    match s.awake {
+        .Until { at } => duration_text(at - now),
+        .No | .Forever => "",
+    }
+}
+
+/// Parses `45`, `45m`, `2h`, `1h30m` or `1h 30m` into minutes. A bare number is minutes.
+pub fn parse_minutes(text: str) -> Option<u64> {
+    let total: u64 = 0
+    let number: Option<u64> = .None
+    let seen_hours = false
+    let done = false
+    for b in std.bytes.of_str(std.text.lower(text.trim())) {
+        if b == ' ' { continue }
+        if done { return .None }
+        if b >= '0' && b <= '9' {
+            let next = (number ?? 0) * 10 + (b - '0').to_u64()
+            if next > MAX_MINUTES { return .None }
+            number = .Some(next)
+        } else {
+            let n = number ?? return .None
+            number = .None
+            if b == 'h' && !seen_hours {
+                total += n * 60
+                seen_hours = true
+            } else if b == 'm' {
+                total += n
+                done = true
+            } else {
+                return .None
+            }
+        }
+    }
+    total += number ?? 0
+    if total == 0 || total > MAX_MINUTES { .None } else { .Some(total) }
+}
+
+/// `1h 5m`, rounded up to a whole minute.
+pub fn duration_text(seconds: i64) -> str {
+    let minutes = (std.num.max(seconds, 1) + 59) / 60
+    let hours = minutes / 60
+    let rest = minutes % 60
+    if hours == 0 { "${rest}m" } else if rest == 0 { "${hours}h" } else { "${hours}h ${rest}m" }
+}

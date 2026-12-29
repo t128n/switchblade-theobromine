@@ -1,0 +1,82 @@
+/// The operating system, as declared in `host/host.h`.
+namespace theobromine
+
+pub shareable extern service Host {
+    priv fn keep(mode: i32) -> i32 = "theobromine_keep";
+    priv fn show(title: [u8], detail: [u8], mode: i32) = "theobromine_show";
+    priv fn wait(mode: i32, status: [u8], badge: [u8], folder: [u8], seconds: u32) -> i32 = "theobromine_wait";
+    @target(os: "windows")
+    priv fn start_session() -> i32 = "theobromine_start_session";
+}
+
+/// The system's answer to a request to stay awake.
+@derive(Copy, Eq)
+pub enum Kept {
+    Yes
+    SystemRefused
+    ScreenRefused
+}
+
+/// Why a wait ended.
+@derive(Copy, Eq)
+pub enum Event {
+    TimePassed
+    FolderChanged
+    UserAllowsSleep
+    UserSwitchesScreen
+}
+
+priv fn mode(s: State) -> i32 {
+    match s.awake {
+        .No => 0,
+        .Forever | .Until { .. } => if s.screen == .On { 2 } else { 1 },
+    }
+}
+
+/// Makes the system stay awake as `next` says. After a refusal, it still does what `now` says.
+pub fn keep(now: State, next: State) -> Kept needs { Host } {
+    if mode(now) == mode(next) { return .Yes }
+    match Host.keep(mode(next)) {
+        0 => .Yes,
+        2 => .ScreenRefused,
+        _ => .SystemRefused,
+    }
+}
+
+pub fn show(n: Notice, s: State) needs { Host } {
+    Host.show(std.bytes.of_str(n.title), std.bytes.of_str(n.detail), mode(s))
+}
+
+/// Shows the icon for `s` and waits for something to happen, also to the files in `folder`.
+pub fn wait(s: State, now: i64, folder: str, seconds: i64) -> Event needs { Host } {
+    let status = std.bytes.of_str(s.notice(now).detail)
+    let badge = std.bytes.of_str(s.time_left(now))
+    match Host.wait(mode(s), status, badge, std.bytes.of_str(folder), seconds.to_u32()) {
+        1 => .FolderChanged,
+        2 => .UserAllowsSleep,
+        3 => .UserSwitchesScreen,
+        _ => .TimePassed,
+    }
+}
+
+/// Starts this program again as the session, so that it outlives this command.
+pub fn start_session() needs { Host, std.sys.Process } fails { std.sys.IoError } {
+    if std.os.target() == .Windows {
+        // An ordinary child would die with Switchblade's job object.
+        if Host.start_session() == 0 { fail std.sys.IoError { kind: .Denied, path: "the desktop shell" } }
+        return
+    }
+    let cmd = std.sys.command(std.sys.Process.self_path()?)
+    std.sys.arg(mut cmd, "session")
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true, detached: true,
+    })?
+    match move child.detach() {
+        .Ok(_) => (),
+        .Err(e) => {
+            let std.sys.IoDetachError { child: stuck, error } = move e
+            stuck.abort()
+            fail error
+        }
+    }
+}

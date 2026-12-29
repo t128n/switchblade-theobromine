@@ -49,7 +49,7 @@ jobs:
 
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
-        run: bash ci/smoke.sh "$PWD/$PROGRAM"
+        run: bash ci/smoke.sh "$PWD/$PROGRAM" && bash ci/stress.sh "$PWD/$PROGRAM"
 
       - name: Smoke test (Linux)
         if: runner.os == 'Linux'
@@ -75,7 +75,7 @@ jobs:
           retention-days: 7
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'
-        run: bash ci/smoke.sh "$PWD/$PROGRAM"
+        run: bash ci/smoke.sh "$PWD/$PROGRAM" && bash ci/stress.sh "$PWD/$PROGRAM"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
