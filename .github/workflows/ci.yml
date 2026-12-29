@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2025]
+    env:
+      PROGRAM: dist/switchblade-theobromine${{ startsWith(matrix.os, 'windows') && '.exe' || '' }}
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: bash ci/install-blood.sh
+      - run: blood check
+      - run: blood test
+      - run: blood lint
+      - run: mkdir -p dist && blood build --release -o "$PROGRAM"
+
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: bash ci/smoke.sh "$PWD/$PROGRAM"
+
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        # logind lets only root or an active desktop session block sleep, and a runner has no session.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dbus python3-dbus python3-gi
+          sudo dbus-run-session -- bash ci/linux-session.sh "$PWD/$PROGRAM"
+
+      - name: Survive Switchblade's job object (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./ci/windows-job.ps1 -Program (Resolve-Path $env:PROGRAM)
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows' && !cancelled()
+        run: bash ci/smoke.sh "$PWD/$PROGRAM"
