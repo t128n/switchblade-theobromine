@@ -17,6 +17,9 @@ limit, and stops when Switchblade quits. The two work independently: turning one
 
 ## Install
 
+It runs on macOS 15 or later with Apple silicon, Linux with glibc 2.34 or later (such as Ubuntu 22.04) on x86-64 or
+ARM64, and 64-bit Windows on x86-64.
+
 1. Install the extension:
 
    ```sh
@@ -25,7 +28,7 @@ limit, and stops when Switchblade quits. The two work independently: turning one
 
 2. Install its helper program. `switchblade ext install` cannot install programs, so this is a separate step.
 
-   macOS (Apple silicon) and Linux:
+   macOS and Linux:
 
    ```sh
    curl -fsSL https://github.com/t128n/switchblade-theobromine/releases/latest/download/install.sh | sh
