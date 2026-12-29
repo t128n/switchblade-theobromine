@@ -1,6 +1,5 @@
 name: Release
 
-# Keeps a release pull request open. Merging it publishes the release.
 on:
   push:
     branches: [main]
@@ -11,11 +10,44 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    uses: ./.github/workflows/ci.yml
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15, cpu: generic }
+          - { os: ubuntu-24.04, cpu: generic }
+          - { os: ubuntu-24.04-arm, cpu: generic }
+          - { os: windows-2025, cpu: x86-64 }
+    env:
+      BLOOD_CPU: ${{ matrix.cpu }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # https://github.com/actions/checkout/releases/tag/v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: bash ci/install-blood.sh
+      - name: Build
+        run: |
+          asset="$(sh ci/asset-name.sh)"
+          echo "PROGRAM=dist/$asset" >> "$GITHUB_ENV"
+          mkdir -p dist && blood build --release -o "dist/$asset"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # https://github.com/actions/upload-artifact/releases/tag/v4.6.2
+        with:
+          name: helper-${{ matrix.os }}
+          path: ${{ env.PROGRAM }}
+          if-no-files-found: error
+          retention-days: 7
 
   release:
-    needs: test
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -25,10 +57,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PREBUILT: ${{ github.workspace }}/../prebuilt
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # https://github.com/actions/checkout/releases/tag/v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # https://github.com/actions/download-artifact/releases/tag/v4.3.0
         with:
           pattern: helper-*
           path: ${{ env.PREBUILT }}

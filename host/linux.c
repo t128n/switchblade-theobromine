@@ -15,7 +15,6 @@
 typedef struct sd_bus sd_bus;
 typedef struct sd_bus_message sd_bus_message;
 
-// systemd's D-Bus client. Loaded at run time, because elogind ships the same functions under another name.
 static struct {
     int (*open_system)(sd_bus **);
     int (*open_user)(sd_bus **);
@@ -31,6 +30,7 @@ static bool load(void) {
     static int loaded = -1;
     if (loaded >= 0) return loaded;
     void *lib = dlopen("libsystemd.so.0", RTLD_NOW);
+    // https://github.com/elogind/elogind/releases/tag/v241.1 has the same functions as libsystemd
     if (!lib) lib = dlopen("libelogind.so.0", RTLD_NOW);
     loaded = lib && (sd.open_system = dlsym(lib, "sd_bus_open_system")) && (sd.open_user = dlsym(lib, "sd_bus_open_user")) &&
              (sd.call_method = dlsym(lib, "sd_bus_call_method")) && (sd.read = dlsym(lib, "sd_bus_message_read")) &&
@@ -39,14 +39,13 @@ static bool load(void) {
     return loaded;
 }
 
-// The user's desktop session, or NULL when there is none, for example over SSH.
 static sd_bus *session(void) {
     static sd_bus *bus;
     if (!bus && load() && sd.open_user(&bus) < 0) bus = NULL;
     return bus;
 }
 
-// logind blocks sleep for as long as this descriptor stays open.
+// https://systemd.io/INHIBITOR_LOCKS: the lock lasts until this descriptor closes
 static int block_sleep(const char *what) {
     sd_bus *bus = NULL;
     sd_bus_message *reply = NULL;
@@ -61,7 +60,6 @@ static int block_sleep(const char *what) {
     return lock;
 }
 
-// The desktop keeps the screen on for as long as this connection stays open.
 static sd_bus *hold_screen(void) {
     sd_bus *bus = NULL;
     if (!load() || sd.open_user(&bus) < 0) return NULL;
@@ -78,7 +76,6 @@ int32_t theobromine_keep(int32_t mode) {
     int new_lock = -1;
     sd_bus *new_screen = NULL;
     if (mode != SLEEP_ALLOWED) {
-        // An idle lock would keep the screen on in KDE, so ask for it only in that mode.
         new_lock = block_sleep(mode == SCREEN_AWAKE ? "idle:sleep" : "sleep");
         if (new_lock < 0) return SYSTEM_REFUSED;
         if (mode == SCREEN_AWAKE && !(new_screen = hold_screen())) {
@@ -98,7 +95,6 @@ void theobromine_show(const uint8_t *title, size_t title_len, const uint8_t *det
     snprintf(title_text, sizeof title_text, "%.*s", (int)title_len, title);
     snprintf(detail_text, sizeof detail_text, "%.*s", (int)detail_len, detail);
     if (!session()) return;
-    // Desktops that know the hint replace the message before instead of stacking a new one.
     sd.call_method(session(), "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
                    "Notify", NULL, NULL, "susssasa{sv}i", "Keep Awake", 0u,
                    mode == SLEEP_ALLOWED ? "caffeine-cup-empty" : "caffeine-cup-full", title_text, detail_text, 0u, 1u,
@@ -107,7 +103,7 @@ void theobromine_show(const uint8_t *title, size_t title_len, const uint8_t *det
 
 int32_t theobromine_wait(int32_t mode, const uint8_t *status, size_t status_len, const uint8_t *badge, size_t badge_len,
                          const uint8_t *folder, size_t folder_len, uint32_t seconds) {
-    (void)status, (void)status_len, (void)badge, (void)badge_len; // Linux has no icon that every desktop shows
+    (void)status, (void)status_len, (void)badge, (void)badge_len;
     static int changes = -1;
     if (changes < 0) {
         char path[4096];
@@ -119,9 +115,10 @@ int32_t theobromine_wait(int32_t mode, const uint8_t *status, size_t status_len,
     clock_gettime(CLOCK_MONOTONIC, &now);
     int64_t end = now.tv_sec * 1000 + now.tv_nsec / 1000000 + (int64_t)seconds * 1000;
     for (;;) {
-        int alive = 1;
-        while (session() && (alive = sd.process(session(), NULL)) > 0) {}
-        if (alive < 0) return mode == SLEEP_ALLOWED ? TIME_PASSED : USER_ALLOWS_SLEEP; // the user logged out
+        int handled = 0;
+        while (session() && (handled = sd.process(session(), NULL)) > 0) {}
+        bool logged_out = handled < 0;
+        if (logged_out) return mode == SLEEP_ALLOWED ? TIME_PASSED : USER_ALLOWS_SLEEP;
 
         clock_gettime(CLOCK_MONOTONIC, &now);
         int64_t left = end - (now.tv_sec * 1000 + now.tv_nsec / 1000000);

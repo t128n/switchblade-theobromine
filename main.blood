@@ -1,9 +1,3 @@
-/// `switchblade-theobromine`: the commands behind the Switchblade extension.
-///
-/// One background process, the session, does everything: it knows the state, holds the stay-awake
-/// request, and shows the message and the icon. A command only passes on the user's words. It
-/// writes them to a file, starts a session, and waits for the answer. A session that finds another
-/// one running leaves at once, so no command needs to know whether one runs.
 namespace theobromine
 
 priv const USAGE: str = """
@@ -15,24 +9,16 @@ Usage: switchblade-theobromine COMMAND
   screen [on|rest|toggle]   keep the screen on, or let it rest while the system runs
   status                    show what is active
 """
-/// How long the session stays after sleep is allowed, so that its last message can be read.
 priv const LINGER_S: i64 = 3
-/// How often the session rereads the wall clock, which moves on while a laptop lid is closed.
 priv const TICK_S: i64 = 60
 priv const ANSWER_TRIES: u64 = 500
 
-/// Files in the per-user state directory.
 pub struct Files {
     pub dir: str
-    /// Held by the running session. The kernel lets go of it if the session dies.
     pub session: str
-    /// Held by a command until it has its answer, so two quick key presses take turns.
     pub command: str
-    /// From the command to the session.
     pub request: str
-    /// From the session to the command: `ok` or `failed`, then the text for the user.
     pub answer: str
-    /// Whether the screen may rest.
     pub screen: str
 }
 
@@ -62,19 +48,16 @@ pub fn Files.within(move dir: str) -> Files {
 
 priv fn now_s() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000_000 }
 
-/// Reads a file that another process renamed into place, and removes it.
 pub fn take(path: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let text = std.sys.Fs.read_text(path) ?? return .None
     std.sys.Fs.remove(path)?
     .Some(text)
 }
 
-/// The screen stays on until the user says otherwise.
 pub fn saved_screen(f: Files) -> Screen needs { std.sys.Fs } {
     Screen.parse((std.sys.Fs.read_text(f.screen) ?? "").trim()) ?? .On
 }
 
-/// Does what `request` says, and shows the result. After a failure, `state` is as before.
 priv fn obey(f: Files, mut state: State, request: str) -> Notice
     needs { Host, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, Problem }
 {
@@ -101,7 +84,6 @@ priv fn answer(f: Files, mut state: State, request: str) needs { Host, std.sys.F
     std.sys.Fs.write_atomic(f.answer, text)?
 }
 
-/// Serves requests until sleep is allowed and the last message is gone.
 priv fn serve(f: Files) needs { Host, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let state = State { screen: saved_screen(f) }
     loop {
@@ -118,7 +100,6 @@ priv fn serve(f: Files) needs { Host, std.sys.Fs, std.sys.Clock } fails { std.sy
                     show(Notice { title: "Keep Awake is off", detail: "The time is up" }, state)
                     continue
                 }
-                // Wake when the time left, in whole minutes, changes.
                 (at - now - 1) % TICK_S + 1
             }
         }
@@ -139,8 +120,6 @@ priv fn serve(f: Files) needs { Host, std.sys.Fs, std.sys.Clock } fails { std.sy
 }
 
 priv fn session(f: Files) needs { Host, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    // A request can arrive after the last look and before the lock is free. Its own session then
-    // finds this one still here and leaves, so look once more.
     while std.sys.Fs.exists(f.request)? {
         let .Some(lock) = std.sys.Fs.try_lock_path(f.session)? else { return }
         defer lock.release()
@@ -148,7 +127,6 @@ priv fn session(f: Files) needs { Host, std.sys.Fs, std.sys.Clock } fails { std.
     }
 }
 
-/// Passes `request` to the session and returns its answer.
 priv fn ask(f: Files, request: str) -> str
     needs { Host, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError, Problem }
 {

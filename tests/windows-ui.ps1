@@ -1,4 +1,3 @@
-# Checks the message and the notification area icon on Windows, and saves a picture of the message.
 param([Parameter(Mandatory)][string]$Program, [Parameter(Mandatory)][string]$Picture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -22,6 +21,9 @@ public static class Win {
 }
 '@
 [void][Win]::SetProcessDpiAwarenessContext([IntPtr](-4))
+$iconMessage = 0x8001
+$rightButtonUp = [IntPtr]0x0205
+$menuClass = '#32768'
 function Find($class) { [Win]::FindWindowW($class, [IntPtr]::Zero) }
 
 & $Program on 5m
@@ -42,10 +44,9 @@ if ($status -lt 0) { throw "Explorer does not know the icon ($status)" }
 Start-Sleep 3
 if ([Win]::IsWindowVisible($message)) { throw 'the message did not go away' }
 
-# WM_APP + 1 with WM_RBUTTONUP is what Explorer sends for a right click. #32768 is the class of every menu.
-[void][Win]::PostMessageW($icon, 0x8001, [IntPtr]::Zero, [IntPtr]0x0205)
+[void][Win]::PostMessageW($icon, $iconMessage, [IntPtr]::Zero, $rightButtonUp)
 Start-Sleep 1
-if ((Find '#32768') -eq [IntPtr]::Zero) { throw 'no menu' }
+if ((Find $menuClass) -eq [IntPtr]::Zero) { throw 'no menu' }
 $answer = & $Program screen rest
 if ($answer -notlike '*screen can rest') { throw "no answer while the menu was open: $answer" }
 & $Program screen on

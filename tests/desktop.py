@@ -1,7 +1,3 @@
-"""A stand-in for a Linux desktop, on a real session bus: its screen saver and its notifications.
-
-Writes "held", "released" and each notification to the file named by its argument.
-"""
 import sys
 
 import dbus

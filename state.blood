@@ -1,13 +1,10 @@
-/// What Keep Awake is doing, how a request changes it, and how to tell the user.
 namespace theobromine
 
 pub const MAX_MINUTES: u64 = 43_200
 
-/// The reason a request failed, for the user.
 @derive(Eq, Show)
 pub struct Problem { pub text: str }
 
-/// What the screen may do while the system stays awake.
 @derive(Copy, Eq)
 pub enum Screen {
     On
@@ -18,18 +15,15 @@ pub enum Screen {
 pub enum Awake {
     No
     Forever
-    /// Unix time in seconds.
     Until { at: i64 }
 }
 
 @derive(Copy, Eq)
 pub struct State {
     pub awake: Awake = .No
-    /// Stays the same while Keep Awake is off, for the next time.
     pub screen: Screen = .On
 }
 
-/// A message for the user, on the screen and in the terminal.
 @derive(Eq)
 pub struct Notice {
     pub title: str
@@ -53,7 +47,6 @@ pub fn Screen.parse(text: str) -> Option<Screen> {
 
 pub fn Notice.line(n: Notice) -> str { "${n.title} · ${n.detail}" }
 
-/// The state after a request such as `on 1h 30m`.
 pub fn State.after(s: State, request: str, now: i64) -> State fails { Problem } {
     let words = request.trim().split(" ")
     let verb = words[0]
@@ -90,7 +83,6 @@ pub fn State.notice(s: State, now: i64) -> Notice {
     Notice { title: "Keep Awake is on", detail: "$time · $screen" }
 }
 
-/// Empty without a time limit.
 pub fn State.time_left(s: State, now: i64) -> str {
     match s.awake {
         .Until { at } => duration_text(at - now),
@@ -98,7 +90,6 @@ pub fn State.time_left(s: State, now: i64) -> str {
     }
 }
 
-/// Parses `45`, `45m`, `2h`, `1h30m` or `1h 30m` into minutes. A bare number is minutes.
 pub fn parse_minutes(text: str) -> Option<u64> {
     let total: u64 = 0
     let number: Option<u64> = .None
@@ -129,7 +120,6 @@ pub fn parse_minutes(text: str) -> Option<u64> {
     if total == 0 || total > MAX_MINUTES { .None } else { .Some(total) }
 }
 
-/// `1h 5m`, rounded up to a whole minute.
 pub fn duration_text(seconds: i64) -> str {
     let minutes = (std.num.max(seconds, 1) + 59) / 60
     let hours = minutes / 60

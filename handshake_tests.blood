@@ -1,0 +1,276 @@
+namespace theobromine
+
+priv const COMMANDS: u64 = 3
+
+@derive(Eq, Hash, Copy)
+priv enum Asking {
+    WaitsForTurn
+    ClearsAnswer
+    WritesRequest
+    StartsSession
+    Polls
+    Collects { answer_to: u64 }
+    Withdraws
+    Answered { answer_to: u64 }
+    GaveUp
+    Failed
+}
+
+@derive(Eq, Hash, Copy)
+priv enum Serving {
+    NotStarted
+    LooksForRequest
+    TriesLock
+    ReadsRequest
+    RemovesRequest { request_of: u64 }
+    WritesAnswer { request_of: u64 }
+    Waits
+    Unlocks
+    Ended
+    Failed
+}
+
+@derive(Eq, Hash)
+priv struct Handshake {
+    priv asks: Vec<Asking>
+    priv sessions: Vec<Serving>
+    priv command_lock: Option<u64>
+    priv session_lock: Option<u64>
+    priv request: Option<u64>
+    priv answer: Option<u64>
+}
+
+@derive(Copy)
+priv enum Move {
+    Command { id: u64 }
+    CommandTimesOut { id: u64 }
+    Session { id: u64 }
+    SessionLeaves { id: u64 }
+}
+
+@derive(Copy, Eq)
+priv enum Fault { None, LooksOnce, NoCommandLock, NoSessionLock }
+
+@derive(Copy)
+priv struct Protocol {
+    priv answers_in_time: bool = true
+    priv fault: Fault = .None
+}
+
+@derive(Copy, Eq)
+priv enum Goal { EveryCommandAnswered }
+
+@derive(Copy, Eq)
+priv enum Runs { Command { id: u64 }, Session { id: u64 } }
+
+priv fn command_moves(p: Protocol, before: Handshake, id: u64) -> Option<Handshake> {
+    let s = before.clone()
+    let next: Asking = match before.asks[id] {
+        .WaitsForTurn => {
+            if p.fault != .NoCommandLock {
+                if before.command_lock is .Some(_) { return .None }
+                s.command_lock = .Some(id)
+            }
+            .ClearsAnswer
+        }
+        .ClearsAnswer => {
+            s.answer = .None
+            .WritesRequest
+        }
+        .WritesRequest => {
+            s.request = .Some(id)
+            .StartsSession
+        }
+        .StartsSession => {
+            s.sessions[id] = .LooksForRequest
+            .Polls
+        }
+        .Polls => .Collects { answer_to: before.answer ?? return .None },
+        .Collects { answer_to } => {
+            s.answer = .None
+            s.command_lock = .None
+            .Answered { answer_to: answer_to }
+        }
+        .Withdraws => {
+            s.command_lock = .None
+            s.request = .None
+            if before.request is .None { .Failed } else { .GaveUp }
+        }
+        .Answered { .. } | .GaveUp | .Failed => return .None,
+    }
+    s.asks[id] = next
+    .Some(s)
+}
+
+priv fn command_times_out(p: Protocol, before: Handshake, id: u64) -> Option<Handshake> {
+    if p.answers_in_time || before.asks[id] != .Polls { return .None }
+    let s = before.clone()
+    if before.request is .Some(_) { s.asks[id] = .Withdraws } else {
+        s.asks[id] = .GaveUp
+        s.command_lock = .None
+    }
+    .Some(s)
+}
+
+priv fn session_moves(p: Protocol, before: Handshake, id: u64) -> Option<Handshake> {
+    let s = before.clone()
+    let next: Serving = match before.sessions[id] {
+        .LooksForRequest => if before.request is .Some(_) { .TriesLock } else { .Ended },
+        .TriesLock => {
+            if before.session_lock is .Some(_) && p.fault != .NoSessionLock { .Ended } else {
+                s.session_lock = .Some(id)
+                .ReadsRequest
+            }
+        }
+        .ReadsRequest => match before.request {
+            .Some(of) => .RemovesRequest { request_of: of },
+            .None => .Waits,
+        },
+        .RemovesRequest { request_of } => {
+            s.request = .None
+            if before.request is .None {
+                s.session_lock = .None
+                .Failed
+            } else { .WritesAnswer { request_of: request_of } }
+        }
+        .WritesAnswer { request_of } => {
+            s.answer = .Some(request_of)
+            .ReadsRequest
+        }
+        .Waits => .ReadsRequest,
+        .Unlocks => {
+            s.session_lock = .None
+            if p.fault == .LooksOnce { .Ended } else { .LooksForRequest }
+        }
+        .NotStarted | .Ended | .Failed => return .None,
+    }
+    s.sessions[id] = next
+    .Some(s)
+}
+
+priv fn session_leaves(before: Handshake, id: u64) -> Option<Handshake> {
+    if before.sessions[id] != .Waits { return .None }
+    let s = before.clone()
+    s.sessions[id] = .Unlocks
+    .Some(s)
+}
+
+priv fn may_still_answer(s: Serving) -> bool { !(s is .NotStarted | .Ended | .Failed) }
+
+priv fn holds_session_lock(s: Serving) -> bool {
+    s is .ReadsRequest | .RemovesRequest { .. } | .WritesAnswer { .. } | .Waits | .Unlocks
+}
+
+priv fn broken_rule(rule: str) -> verify.FailureId { verify.FailureId.invariant(rule, .Custom("broken")) }
+
+impl verify.Model<Handshake, Move> for Protocol {
+    fn init(_p: Self, mut out: Vec<Handshake>) {
+        let asks: Vec<Asking> = []
+        let sessions: Vec<Serving> = []
+        for _ in 0..COMMANDS {
+            asks.push(.WaitsForTurn)
+            sessions.push(.NotStarted)
+        }
+        out.push(Handshake {
+            asks: asks, sessions: sessions, command_lock: .None, session_lock: .None, request: .None, answer: .None,
+        })
+    }
+
+    fn actions(p: Self, s: Handshake, mut out: Vec<Move>) {
+        for id in 0..COMMANDS {
+            for a in [Move.Command { id: id }, .CommandTimesOut { id: id }, .Session { id: id }, .SessionLeaves { id: id }] {
+                if verify.Model.step(p, s, a) is .Some(_) { out.push(a) }
+            }
+        }
+    }
+
+    fn step(p: Self, s: Handshake, a: Move) -> Option<Handshake> {
+        match a {
+            .Command { id } => command_moves(p, s, id),
+            .CommandTimesOut { id } => command_times_out(p, s, id),
+            .Session { id } => session_moves(p, s, id),
+            .SessionLeaves { id } => session_leaves(s, id),
+        }
+    }
+
+    fn check(p: Self, s: Handshake, mut broken: Vec<verify.FailureId>) {
+        let serving: u64 = 0
+        let alive = false
+        for session in s.sessions {
+            if holds_session_lock(session) { serving += 1 }
+            if may_still_answer(session) { alive = true }
+            if session == .Failed { broken.push(broken_rule("a session never fails")) }
+        }
+        if serving > 1 { broken.push(broken_rule("one session serves")) }
+        for id in 0..COMMANDS {
+            if s.asks[id] is .Answered { answer_to } && answer_to != id { broken.push(broken_rule("a command gets its own answer")) }
+            if s.asks[id] == .Polls && s.answer is .None && !alive && p.answers_in_time {
+                broken.push(broken_rule("no command waits for nobody"))
+            }
+        }
+    }
+}
+
+impl verify.Named<Move> for Protocol {
+    fn action_name(_p: Self, a: Move) -> str {
+        match a {
+            .Command { id } => "command $id moves",
+            .CommandTimesOut { id } => "command $id times out",
+            .Session { id } => "session $id moves",
+            .SessionLeaves { id } => "session $id leaves",
+        }
+    }
+}
+
+impl verify.Temporal<Handshake, Move, Goal, Runs> for Protocol {
+    fn holds(_p: Self, _goal: Goal, s: Handshake) -> bool {
+        for ask in s.asks { if !(ask is .Answered { .. }) { return false } }
+        true
+    }
+
+    fn law(_p: Self, a: Move) -> Option<Runs> {
+        match a {
+            .Command { id } => .Some(.Command { id: id }),
+            .Session { id } => .Some(.Session { id: id }),
+            .CommandTimesOut { .. } | .SessionLeaves { .. } => .None,
+        }
+    }
+
+    fn law_bit(_p: Self, law: Runs) -> u8 {
+        match law {
+            .Command { id } => id.to_u8(),
+            .Session { id } => (COMMANDS + id).to_u8(),
+        }
+    }
+
+    fn properties(_p: Self, mut props: Vec<verify.Property<Goal>>, mut fair: Vec<verify.Fairness<Runs>>) {
+        props.push(.Eventually { pred: .EveryCommandAnswered })
+        for id in 0..COMMANDS {
+            fair.push(.Weak { law: .Command { id: id } })
+            fair.push(.Weak { law: .Session { id: id } })
+        }
+    }
+}
+
+priv fn verdict(p: Protocol) -> verify.Proof<Move> {
+    let spec = verify.spec<Protocol, Handshake, Move>(p)
+    spec.try_explore(name: "handshake").verdict
+}
+
+test "in every interleaving, each command gets its own answer from the one session" {
+    let spec = verify.spec<Protocol, Handshake, Move>(Protocol {})
+    let space = spec.explore(name: "handshake")
+    spec.liveness(space, name: "handshake")
+}
+
+test "the handshake proof notices each safeguard that goes missing" {
+    verify.assert_all_break([
+        verify.breaks("the session looks once", verdict(Protocol { fault: .LooksOnce }), op: .Some("no command waits for nobody")),
+        verify.breaks("commands do not take turns", verdict(Protocol { fault: .NoCommandLock }), op: .Some("a command gets its own answer")),
+        verify.breaks("sessions do not lock", verdict(Protocol { fault: .NoSessionLock }), op: .Some("one session serves")),
+    ])
+}
+
+test "known gap: a command that times out can break the next one" {
+    verdict(Protocol { answers_in_time: false }).assert_violated()
+}

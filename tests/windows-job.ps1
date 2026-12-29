@@ -1,5 +1,3 @@
-# Switchblade runs each Windows command in a job object that kills what the command leaves behind.
-# This does the same, and checks that Keep Awake survives while an ordinary child does not.
 param([Parameter(Mandatory)][string]$Program, [switch]$Inside)
 $ErrorActionPreference = 'Stop'
 
@@ -8,6 +6,8 @@ if ($Inside) {
 using System;
 using System.Runtime.InteropServices;
 public static class Job {
+    // https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
+    const uint KillOnJobClose = 0x2000;
     [StructLayout(LayoutKind.Sequential)] struct Limits {
         public long a, b; public uint Flags; public UIntPtr c, d; public uint e; public UIntPtr f; public uint g, h;
         public ulong i, j, k, l, m, n; public UIntPtr o, p, q, r;
@@ -17,7 +17,7 @@ public static class Job {
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     public static void Enter() {
-        var l = new Limits { Flags = 0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        var l = new Limits { Flags = KillOnJobClose };
         IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
         if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, ref l, Marshal.SizeOf(l)) || !AssignProcessToJobObject(job, GetCurrentProcess()))
             throw new System.ComponentModel.Win32Exception();

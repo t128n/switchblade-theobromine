@@ -15,6 +15,12 @@ test "durations refuse nonsense, zero and more than 30 days" {
     }
 }
 
+test "every duration up to the limit reads back as it is shown" {
+    for minutes in 1..=MAX_MINUTES {
+        assert parse_minutes(duration_text(minutes.to_i64() * 60)) == .Some(minutes)
+    }
+}
+
 test "time left rounds up to a whole minute" {
     assert duration_text(-3) == "1m"
     assert duration_text(60) == "1m"
@@ -35,7 +41,6 @@ test "a new duration replaces the old one, and none means no limit" {
     let first = State {}.after("on 5m", 100)?
     assert first.awake == .Until { at: 400 }
     assert first.after("on 1h 30m", 200)?.awake == .Until { at: 5600 }
-    // Switchblade passes an empty argument when the user leaves the field empty.
     assert first.after("on ", 200)?.awake == .Forever
 }
 

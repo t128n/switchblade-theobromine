@@ -8,7 +8,6 @@ static NSString *text(const uint8_t *bytes, size_t len) {
     return [[NSString alloc] initWithBytes:bytes length:len encoding:NSUTF8StringEncoding] ?: @"";
 }
 
-// False over SSH or before login, where AppKit would abort the process.
 static bool on_desktop(void) {
     static dispatch_once_t once;
     static bool answer;
@@ -28,7 +27,6 @@ int32_t theobromine_keep(int32_t mode) {
     static id<NSObject> active;
     id<NSObject> next = nil;
     if (mode != SLEEP_ALLOWED) {
-        // This also stops App Nap, which would delay the end of a session.
         NSActivityOptions options = NSActivityUserInitiated;
         if (mode == SCREEN_AWAKE) options |= NSActivityIdleDisplaySleepDisabled;
         next = [NSProcessInfo.processInfo beginActivityWithOptions:options reason:NAME];
@@ -123,7 +121,6 @@ void theobromine_show(const uint8_t *title, size_t title_len, const uint8_t *det
 
 static Event event;
 
-// Ends the wait. Setting `event` alone does not, because AppKit sleeps until something arrives.
 static void happened(Event what) {
     event = what;
     if (!on_desktop()) return;
@@ -149,8 +146,6 @@ static void happened(Event what) {
 }
 
 - (void)create {
-    // macOS puts a new icon at the far left, where a full menu bar hides it. Start further right,
-    // and let macOS remember where the user drags it.
     NSString *position = @"NSStatusItem Preferred Position KeepAwake";
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if (![defaults objectForKey:position]) [defaults setDouble:300 forKey:position];
@@ -167,7 +162,6 @@ static void happened(Event what) {
 }
 
 - (void)update:(Mode)mode status:(NSString *)status badge:(NSString *)badge {
-    // The process ends moments after sleep is allowed, and its icon with it. Until then it is dimmed.
     self.item.button.appearsDisabled = mode == SLEEP_ALLOWED;
     if (mode == SLEEP_ALLOWED) return;
     if (!self.item) [self create];
@@ -189,7 +183,7 @@ int32_t theobromine_wait(int32_t mode, const uint8_t *status, size_t status_len,
             int fd = open(text(folder, folder_len).fileSystemRepresentation, O_EVTONLY | O_CLOEXEC);
             changes = dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE, (uintptr_t)fd, DISPATCH_VNODE_WRITE, dispatch_get_main_queue());
             dispatch_source_set_event_handler(changes, ^{
-                [icon.item.menu cancelTracking]; // an open menu would hold up the answer
+                [icon.item.menu cancelTracking];
                 if (event == TIME_PASSED) happened(FOLDER_CHANGED);
             });
             dispatch_resume(changes);
