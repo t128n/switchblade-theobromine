@@ -79,17 +79,42 @@ Limits:
 
 ## Develop
 
-You need [Blood](https://blood-lang.org/) 0.0.25. To build and install from a checkout on macOS or Linux:
+You need [Blood](https://blood-lang.org/) 0.0.25 and [hk](https://hk.jdx.dev/), which [mise](https://mise.jdx.dev/)
+installs. Once per checkout:
 
 ```sh
-blood check && blood test && blood lint
+mise install
+mise exec -- hk install --mise
+```
+
+To build and install from a checkout on macOS or Linux:
+
+```sh
 mkdir -p ~/.local/bin
 blood build --release -o ~/.local/bin/switchblade-theobromine
 switchblade ext install .
 ```
 
-CI runs `ci/smoke.sh` and `ci/stress.sh` on macOS, Linux and Windows. The first asks the operating system whether Keep
-Awake is active. The second sends commands at difficult moments.
+### Checks
+
+Tests run on your computer, not in CI. GitHub only builds and publishes releases.
+
+| When | What runs |
+| --- | --- |
+| Every commit, or `hk check --all` | The comment rule, types, lints, tests and proofs, in seconds |
+| Every push, or `bash tests/computer.sh` | Also the installer, and Keep Awake on this computer, in about three minutes |
+
+The push checks ask the operating system whether Keep Awake is active, so they cover only the system that you push from.
+Before a release, run `bash tests/computer.sh` on macOS, Linux and Windows. They stop if Keep Awake is already on.
+
+- Linux needs a desktop session, `dbus`, `python3-dbus` and `python3-gi`.
+- Windows needs Git Bash, PowerShell 7 and an elevated terminal, because `powercfg /requests` does.
+
+### Rules
+
+- No comments, unless they contain an `https://` link. Use a name or a test, or add to
+  [docs/constraints.md](docs/constraints.md), which also says what is proved.
+- A change to how commands and the session talk changes the model in `handshake_tests.blood` too.
 
 ### Release
 

@@ -1,5 +1,4 @@
 #!/bin/sh
-# Prints the release file name of the helper for this system. install.sh and install.ps1 use the same names.
 set -eu
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64) echo switchblade-theobromine-macos-arm64 ;;

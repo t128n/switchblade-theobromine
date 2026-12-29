@@ -19,8 +19,7 @@ int32_t theobromine_keep(int32_t mode) {
     return SetThreadExecutionState(wanted) ? KEPT : SYSTEM_REFUSED;
 }
 
-// Switchblade puts each command in a job object that kills whatever the command leaves behind, and
-// a normal child joins that job. A child whose parent is the desktop shell joins the shell's job.
+// https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects: a child joins its parent's job
 int32_t theobromine_start_session(void) {
     wchar_t program[MAX_PATH], command[MAX_PATH + 16];
     DWORD len = GetModuleFileNameW(NULL, program, MAX_PATH);
@@ -59,10 +58,9 @@ static HWND new_window(const wchar_t *name, WNDPROC proc, DWORD style) {
     return CreateWindowExW(style, name, L"Keep Awake", WS_POPUP, 0, 0, 1, 1, NULL, NULL, class.hInstance, NULL);
 }
 
-// Whether a point is on the cup, in a square from 0 to 1. An empty cup shows only its outline.
 static bool on_cup(float x, float y, bool filled) {
     bool body = x > 0.12f && x < 0.70f && y > 0.24f && y < 0.70f;
-    if (body && y > 0.56f) { // round lower corners
+    if (body && y > 0.56f) {
         float cx = x < 0.26f ? 0.26f : x > 0.56f ? 0.56f : x, dx = x - cx, dy = y - 0.56f;
         body = dx * dx + dy * dy < 0.14f * 0.14f;
     }
@@ -104,10 +102,10 @@ static struct {
     wchar_t title[128], detail[256];
     HFONT title_font, detail_font;
     HICON icon;
-    int scale; // dots per inch
+    int dpi;
 } message;
 
-static int dots(int points) { return MulDiv(points, message.scale, 96); }
+static int dots(int points) { return MulDiv(points, message.dpi, 96); }
 
 static LRESULT CALLBACK message_proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     if (msg == WM_TIMER) {
@@ -161,9 +159,8 @@ void theobromine_show(const uint8_t *title, size_t title_len, const uint8_t *det
     GetCursorPos(&mouse);
     MONITORINFO monitor = {.cbSize = sizeof monitor};
     GetMonitorInfoW(MonitorFromPoint(mouse, MONITOR_DEFAULTTOPRIMARY), &monitor);
-    // Move to that monitor first, so that the window reports its scale.
     SetWindowPos(window, NULL, monitor.rcWork.left, monitor.rcWork.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    message.scale = (int)GetDpiForWindow(window);
+    message.dpi = (int)GetDpiForWindow(window);
     DeleteObject(message.title_font);
     DeleteObject(message.detail_font);
     if (message.icon) DestroyIcon(message.icon);
@@ -195,16 +192,17 @@ static struct {
 } icon;
 
 static LRESULT CALLBACK icon_proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
-    if (msg == WM_CLOSE) { // for example from taskkill
+    if (msg == WM_CLOSE) {
         icon.event = USER_ALLOWS_SLEEP;
         return 0;
     }
     if (msg == WM_FOLDER) {
         if (icon.event == TIME_PASSED) icon.event = FOLDER_CHANGED;
-        EndMenu(); // an open menu would hold up the answer
+        EndMenu();
         return 0;
     }
-    if (msg == icon.taskbar_created && msg != 0 && icon.shown) Shell_NotifyIconW(NIM_ADD, &icon.data); // Explorer restarted
+    // https://learn.microsoft.com/en-us/windows/win32/shell/taskbar: Explorer restarted
+    if (msg == icon.taskbar_created && msg != 0 && icon.shown) Shell_NotifyIconW(NIM_ADD, &icon.data);
     if (msg == WM_ICON && (LOWORD(l) == WM_LBUTTONUP || LOWORD(l) == WM_RBUTTONUP)) {
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, icon.status);
@@ -213,7 +211,8 @@ static LRESULT CALLBACK icon_proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
         AppendMenuW(menu, MF_STRING, USER_ALLOWS_SLEEP, L"Allow sleep");
         POINT mouse;
         GetCursorPos(&mouse);
-        SetForegroundWindow(window); // without this, the menu stays open when the user clicks elsewhere
+        // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackpopupmenu#remarks
+        SetForegroundWindow(window);
         int choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, mouse.x, mouse.y, 0, window, NULL);
         DestroyMenu(menu);
         if (choice) icon.event = (Event)choice;
@@ -222,7 +221,6 @@ static LRESULT CALLBACK icon_proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     return DefWindowProcW(window, msg, w, l);
 }
 
-// Runs on a system thread. A message, unlike a handle, also gets through while a menu is open.
 static void CALLBACK folder_changed(void *context, BOOLEAN timed_out) {
     (void)context, (void)timed_out;
     PostMessageW(icon.window, WM_FOLDER, 0, 0);
@@ -237,7 +235,7 @@ static void update_icon(void) {
         lstrcpynW(icon.data.szTip, icon.status, ARRAYSIZE(icon.data.szTip));
         if (!Shell_NotifyIconW(NIM_MODIFY, &icon.data)) Shell_NotifyIconW(NIM_ADD, &icon.data);
     } else if (icon.shown) {
-        Shell_NotifyIconW(NIM_DELETE, &icon.data); // Windows keeps the icon of a process that ends without this
+        Shell_NotifyIconW(NIM_DELETE, &icon.data);
         icon.data.hIcon = NULL;
     }
     if (before && before != icon.data.hIcon) DestroyIcon(before);
@@ -246,7 +244,7 @@ static void update_icon(void) {
 
 int32_t theobromine_wait(int32_t mode, const uint8_t *status, size_t status_len, const uint8_t *badge, size_t badge_len,
                          const uint8_t *folder, size_t folder_len, uint32_t seconds) {
-    (void)badge, (void)badge_len; // the notification area shows no text
+    (void)badge, (void)badge_len;
     if (!icon.window) {
         icon.window = new_window(L"SwitchbladeTheobromineIcon", icon_proc, 0);
         icon.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");

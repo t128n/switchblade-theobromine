@@ -1,0 +1,33 @@
+namespace theobromine.checks
+
+priv fn count(path: str, text: str) -> u64 { (findings(path, text) ?? []).len() }
+
+test "a comment without a link is found in every language of this repository" {
+    assert count("a.blood", "/// why") == 1
+    assert count("a.c", "int x; // why") == 1
+    assert count("a.m", "/* why https://example.com */") == 1
+    assert count("a.sh", "#!/bin/sh\necho hi # why") == 1
+    assert count("a.py", "\"\"\"why") == 1
+    assert count("a.yml", "name: Switchblade's job # why") == 1
+    assert count("a.ps1", "<# why https://example.com #>") == 1
+    assert count("a.ps1", "var l = 1; // why") == 1
+    assert count(".gitignore", "# why") == 1
+}
+
+test "a comment with a link passes" {
+    assert count("a.blood", "// https://example.com/why") == 0
+    assert count("a.sh", "true # the kernel drops it: https://example.com") == 0
+}
+
+test "text that only looks like a comment passes" {
+    assert count("a.blood", "let u = \"http://x\" + '\"' + \"//\"") == 0
+    assert count("a.c", "#include <stdio.h>") == 0
+    assert count("a.sh", "#!/bin/sh\necho $$# $${x#y} 'a # b'") == 0
+    assert count("a.ps1", "Find '#32768'") == 0
+    assert count("a.md", "# Title") == 0
+}
+
+test "a file of an unknown kind is refused" {
+    assert findings("a.rs", "// why") is .None
+    assert findings("Makefile", "# why") is .None
+}

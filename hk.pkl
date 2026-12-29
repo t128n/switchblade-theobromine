@@ -1,0 +1,43 @@
+amends "hk:/Config.pkl"
+
+min_hk_version = "2.19.0"
+
+local sources = List("**/*.blood", "package.lock", "host/*")
+
+local fast = new Mapping<String, Step> {
+  ["comments"] {
+    check = "blood run theobromine.checks.main -- {{files}}"
+  }
+  ["types"] {
+    glob = sources
+    check = "blood check"
+  }
+  ["lint"] {
+    glob = sources
+    check = "blood lint"
+  }
+  ["tests-and-proofs"] {
+    glob = sources
+    check = "blood test"
+  }
+}
+
+hooks {
+  ["check"] {
+    steps = fast
+  }
+  ["pre-commit"] {
+    stash = "git"
+    steps = fast
+  }
+  ["pre-push"] {
+    steps {
+      ...fast
+      ["this-computer"] {
+        glob = sources + List("tests/*", "ci/*", "install.*")
+        exclusive = true
+        check = "bash tests/computer.sh"
+      }
+    }
+  }
+}

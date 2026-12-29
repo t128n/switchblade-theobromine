@@ -7,7 +7,6 @@ homepage = "https://github.com/t128n/switchblade-theobromine"
 icon = "eye"
 tint = "amber"
 
-# Commands run in "silent" mode: Switchblade closes, and the helper shows the result on the screen.
 [capabilities]
 exec = true
 
@@ -57,7 +56,6 @@ keywords = ["caffeine", "caffeinate", "awake", "sleep"]
 mode = "silent"
 argv = ["switchblade-theobromine", "status"]
 
-# `switchblade ext install` cannot install programs, so this opens the instructions for the helper.
 [[commands]]
 name = "set-up"
 title = "Set Up Theobromine"

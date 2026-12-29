@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Installs the pinned Blood release and puts it on PATH for later CI steps.
 set -euo pipefail
 VERSION=0.0.25
 case "$(uname -s)/$(uname -m)" in

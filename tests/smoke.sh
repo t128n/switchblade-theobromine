@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Turns Keep Awake on and off, and asks the operating system, not the helper, whether it worked.
-# Usage: ci/smoke.sh PROGRAM
 set -euo pipefail
-B="$1"
+B="${1:?usage: tests/smoke.sh PROGRAM}"
 
 requests() {
   case "$(uname -s)" in
@@ -12,8 +10,8 @@ requests() {
     *) powercfg //requests | grep -B3 -i "switchblade-theobromine" || true ;;
   esac
 }
-expect() { # WANT_SYSTEM WANT_SCREEN
-  local seen system=no screen=no
+expect() {
+  local want_system="$1" want_screen="$2" seen system=no screen=no
   sleep 1
   seen="$(requests)"
   case "$(uname -s)" in
@@ -25,8 +23,8 @@ expect() { # WANT_SYSTEM WANT_SCREEN
        awk '/^SYSTEM:/{s=1;next} /^[A-Z]+:/{s=0} s' <<<"$seen" | grep -qi theobromine && system=yes
        awk '/^DISPLAY:/{s=1;next} /^[A-Z]+:/{s=0} s' <<<"$seen" | grep -qi theobromine && screen=yes ;;
   esac
-  if [ "$system $screen" != "$1 $2" ]; then
-    echo "FAIL: system=$system screen=$screen, wanted system=$1 screen=$2"; echo "$seen"; exit 1
+  if [ "$system $screen" != "$want_system $want_screen" ]; then
+    echo "FAIL: system=$system screen=$screen, wanted system=$want_system screen=$want_screen"; echo "$seen"; exit 1
   fi
   echo "  ok: system=$system screen=$screen"
 }

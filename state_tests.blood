@@ -41,7 +41,6 @@ test "a new duration replaces the old one, and none means no limit" {
     let first = State {}.after("on 5m", 100)?
     assert first.awake == .Until { at: 400 }
     assert first.after("on 1h 30m", 200)?.awake == .Until { at: 5600 }
-    // Switchblade passes an empty argument when the user leaves the field empty.
     assert first.after("on ", 200)?.awake == .Forever
 }
 

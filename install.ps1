@@ -1,5 +1,3 @@
-# Installs the Theobromine helper program for Windows and adds its folder to the user's Path,
-# the only place where Switchblade for Windows looks for programs.
 & {
     $ErrorActionPreference = 'Stop'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -18,7 +16,6 @@
         if (-not $line -or (Get-FileHash $download -Algorithm SHA256).Hash -ne ($line -split ' ')[0]) {
             throw 'The download is damaged. Nothing was installed.'
         }
-        # Windows cannot replace a program while it runs. After "off", its last message stays for a moment.
         if (Test-Path $program) {
             & $program off | Out-Null
             Get-Process switchblade-theobromine -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 5

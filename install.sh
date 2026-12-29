@@ -1,6 +1,4 @@
 #!/bin/sh
-# Installs the Theobromine helper program for macOS or Linux into ~/.local/bin,
-# one of the folders where Switchblade looks for programs.
 set -eu
 
 main() {
@@ -14,7 +12,6 @@ main() {
 
   bin="$HOME/.local/bin"
   mkdir -p "$bin"
-  # Inside the target folder, so the last step is an atomic rename.
   tmp="$(mktemp -d "$bin/.theobromine.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
 
@@ -28,7 +25,6 @@ main() {
 
   chmod 755 "$tmp/$asset"
   "$tmp/$asset" help > /dev/null || { echo "The program does not run on this system. Nothing was installed." >&2; exit 1; }
-  # A running older version would not understand the new one.
   if [ -x "$bin/switchblade-theobromine" ]; then "$bin/switchblade-theobromine" off > /dev/null 2>&1 || true; fi
   mv -f "$tmp/$asset" "$bin/switchblade-theobromine"
   echo "Installed $bin/switchblade-theobromine"

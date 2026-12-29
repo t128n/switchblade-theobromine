@@ -1,4 +1,3 @@
-/// Keeps the computer awake on macOS, Windows and Linux, for Switchblade.
 Package {
     name: "switchblade-theobromine"
     version: "0.2.1"
